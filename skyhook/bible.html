@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKYHOOK Program Bible</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --bg:#e9eeef; --surface:#f5f8f8; --surface-2:#fdfefe;
+    --ink:#15201e; --ink-soft:#485856; --ink-faint:#7a8887;
+    --hair:#d1dad9; --hair-strong:#bcc7c6;
+    --teal:#0e7c71; --teal-bright:#0f9284; --teal-wash:#0e7c711a;
+    --rust:#ad4728; --rust-wash:#ad47281a;
+    --amber:#9a6a0c; --amber-wash:#9a6a0c1a;
+    --green:#2c7a4c; --green-wash:#2c7a4c1a;
+    --shadow:0 1px 2px rgba(20,40,38,.06),0 6px 22px rgba(20,40,38,.05);
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --bg:#0b1112; --surface:#111a1b; --surface-2:#17211f;
+      --ink:#e7ece9; --ink-soft:#9db0ad; --ink-faint:#697b79;
+      --hair:#233130; --hair-strong:#2f403e;
+      --teal:#31b6a6; --teal-bright:#49cebd; --teal-wash:#31b6a622;
+      --rust:#d66a41; --rust-wash:#d66a4122;
+      --amber:#d7a340; --amber-wash:#d7a34022;
+      --green:#59b97f; --green-wash:#59b97f22;
+      --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 30px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0b1112; --surface:#111a1b; --surface-2:#17211f;
+    --ink:#e7ece9; --ink-soft:#9db0ad; --ink-faint:#697b79;
+    --hair:#233130; --hair-strong:#2f403e;
+    --teal:#31b6a6; --teal-bright:#49cebd; --teal-wash:#31b6a622;
+    --rust:#d66a41; --rust-wash:#d66a4122;
+    --amber:#d7a340; --amber-wash:#d7a34022;
+    --green:#59b97f; --green-wash:#59b97f22;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 30px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto} *{animation:none!important;transition:none!important}}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Newsreader",Georgia,serif;font-size:18px;line-height:1.62;
+    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  }
+  .wrap{max-width:920px;margin:0 auto;padding:0 24px}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+  .disp{font-family:"Archivo",system-ui,sans-serif}
+
+  /* ---- masthead ---- */
+  header.top{
+    border-bottom:1px solid var(--hair);
+    background:linear-gradient(180deg,var(--surface),var(--bg));
+    position:relative;overflow:hidden;
+  }
+  .orbit-motif{position:absolute;inset:0;pointer-events:none;opacity:.9}
+  .masthead{position:relative;padding:34px 0 30px}
+  .eyebrow{
+    font-family:"IBM Plex Mono",monospace;font-size:11.5px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--teal);font-weight:600;margin:0 0 14px;
+    display:flex;gap:14px;flex-wrap:wrap;align-items:center;
+  }
+  .eyebrow .dot{width:5px;height:5px;border-radius:50%;background:var(--teal);display:inline-block}
+  h1.title{
+    font-family:"Archivo",sans-serif;font-weight:800;letter-spacing:-.02em;
+    font-size:clamp(42px,9vw,84px);line-height:.94;margin:0;text-wrap:balance;
+    color:var(--ink);
+  }
+  h1.title .k{color:var(--teal)}
+  .subtitle{
+    font-family:"Newsreader",serif;font-size:clamp(18px,2.4vw,23px);
+    color:var(--ink-soft);max-width:36ch;margin:16px 0 0;line-height:1.4;
+  }
+  .subtitle em{color:var(--ink);font-style:italic}
+  .chips{display:flex;gap:9px;flex-wrap:wrap;margin-top:24px}
+  .chip{
+    font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:500;
+    padding:6px 11px;border-radius:6px;border:1px solid var(--hair-strong);
+    background:var(--surface-2);color:var(--ink-soft);display:inline-flex;gap:7px;align-items:center;
+  }
+  .chip b{color:var(--ink);font-weight:600}
+  .chip .led{width:7px;height:7px;border-radius:50%;flex:none}
+  .led.teal{background:var(--teal)} .led.green{background:var(--green)}
+  .led.amber{background:var(--amber)} .led.rust{background:var(--rust)}
+
+  .themebtn{
+    position:absolute;top:18px;right:0;z-index:5;
+    font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.08em;
+    background:var(--surface-2);color:var(--ink-soft);border:1px solid var(--hair-strong);
+    padding:6px 10px;border-radius:6px;cursor:pointer;text-transform:uppercase;
+  }
+  .themebtn:hover{color:var(--ink);border-color:var(--teal)}
+  .themebtn:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+  /* ---- one-minute orientation ---- */
+  .oneminute{
+    background:var(--surface);border:1px solid var(--hair);border-left:3px solid var(--teal);
+    border-radius:10px;padding:24px 26px;margin:40px 0 8px;box-shadow:var(--shadow);
+  }
+  .oneminute .lbl{
+    font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--teal);font-weight:600;margin:0 0 10px;
+  }
+  .oneminute p{margin:0 0 12px;font-size:18.5px;line-height:1.6}
+  .oneminute p:last-child{margin-bottom:0}
+  .oneminute strong{color:var(--ink);font-weight:600}
+
+  /* ---- section scaffolding ---- */
+  section{padding:46px 0;border-top:1px solid var(--hair)}
+  .sec-head{display:flex;align-items:baseline;gap:14px;margin:0 0 22px}
+  .sec-num{
+    font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--teal);
+    font-weight:600;letter-spacing:.05em;flex:none;padding-top:4px;
+  }
+  h2{
+    font-family:"Archivo",sans-serif;font-weight:700;letter-spacing:-.015em;
+    font-size:clamp(25px,4.4vw,34px);line-height:1.08;margin:0;color:var(--ink);text-wrap:balance;
+  }
+  h3{
+    font-family:"Archivo",sans-serif;font-weight:600;font-size:19px;letter-spacing:-.005em;
+    margin:30px 0 8px;color:var(--ink);
+  }
+  p{margin:0 0 16px}
+  p.lead{font-size:19.5px;color:var(--ink-soft);max-width:64ch}
+  .body-col{max-width:66ch}
+  a{color:var(--teal-bright);text-decoration:none;border-bottom:1px solid var(--teal-wash)}
+  a:hover{border-bottom-color:var(--teal)}
+  strong{font-weight:600;color:var(--ink)}
+  em{font-style:italic}
+
+  /* ---- diagram ---- */
+  .diagram{
+    background:var(--surface);border:1px solid var(--hair);border-radius:12px;
+    padding:20px;margin:8px 0 6px;box-shadow:var(--shadow);
+  }
+  .diagram svg{width:100%;height:auto;display:block}
+  .dcap{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--ink-faint);margin:14px 2px 0;line-height:1.5}
+
+  /* ---- spec table ---- */
+  .tablewrap{overflow-x:auto;border:1px solid var(--hair);border-radius:10px;background:var(--surface);box-shadow:var(--shadow)}
+  table{border-collapse:collapse;width:100%;font-size:15.5px}
+  th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--hair)}
+  thead th{
+    font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.09em;text-transform:uppercase;
+    color:var(--ink-faint);font-weight:600;background:var(--surface-2);
+  }
+  tbody tr:last-child td{border-bottom:none}
+  td.num,th.num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;color:var(--ink)}
+  td .p{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--ink-faint)}
+  .rowname{font-weight:600;color:var(--ink)}
+
+  /* ---- status ledger ---- */
+  .ledger{display:grid;grid-template-columns:1fr;gap:14px;margin-top:6px}
+  @media(min-width:680px){.ledger{grid-template-columns:1fr 1fr 1fr}}
+  .lane{
+    background:var(--surface);border:1px solid var(--hair);border-radius:11px;
+    padding:18px 18px 8px;box-shadow:var(--shadow);
+  }
+  .lane-head{display:flex;align-items:center;gap:9px;margin-bottom:14px}
+  .lane-head .led{width:9px;height:9px;border-radius:50%;flex:none}
+  .lane-head h3{margin:0;font-size:15px;font-family:"Archivo",sans-serif;letter-spacing:.02em}
+  .lane-head .count{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--ink-faint)}
+  .lane ul{list-style:none;margin:0;padding:0}
+  .lane li{
+    font-size:14.5px;line-height:1.45;padding:9px 0 9px 20px;position:relative;
+    border-top:1px solid var(--hair);color:var(--ink-soft);
+  }
+  .lane li:first-child{border-top:none}
+  .lane li::before{
+    content:"";position:absolute;left:2px;top:15px;width:7px;height:7px;border-radius:2px;
+  }
+  .lane.done li::before{background:var(--green)}
+  .lane.flight li::before{background:var(--teal)}
+  .lane.open li::before{background:var(--amber)}
+  .lane li b{color:var(--ink);font-weight:600}
+
+  /* ---- callout / thesis ---- */
+  .thesis{
+    background:var(--teal-wash);border:1px solid var(--teal);border-radius:12px;
+    padding:24px 26px;margin:12px 0;
+  }
+  .thesis p{margin:0;font-size:19px;line-height:1.55}
+  .thesis p+p{margin-top:14px}
+  .thesis strong{color:var(--ink)}
+
+  .risk{
+    background:var(--rust-wash);border:1px solid var(--rust);border-radius:11px;
+    padding:18px 22px;margin:18px 0;
+  }
+  .risk .lbl{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust);font-weight:600;margin:0 0 8px}
+  .risk p{margin:0;font-size:16px;color:var(--ink-soft)}
+  .risk strong{color:var(--ink)}
+
+  /* tag inline */
+  .tag{font-family:"IBM Plex Mono",monospace;font-size:10.5px;font-weight:600;letter-spacing:.05em;
+    padding:1px 6px;border-radius:4px;vertical-align:middle;white-space:nowrap}
+  .tag.cert{background:var(--green-wash);color:var(--green)}
+  .tag.like{background:var(--teal-wash);color:var(--teal-bright)}
+  .tag.spec{background:var(--amber-wash);color:var(--amber)}
+
+  /* doc map */
+  .docs{display:grid;grid-template-columns:1fr;gap:0;border:1px solid var(--hair);border-radius:10px;overflow:hidden;background:var(--surface);box-shadow:var(--shadow)}
+  .doc{display:flex;gap:16px;padding:15px 18px;border-top:1px solid var(--hair);align-items:baseline}
+  .doc:first-child{border-top:none}
+  .doc .code{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--teal-bright);font-weight:500;flex:none;width:88px}
+  .doc .d{font-size:15px;color:var(--ink-soft);line-height:1.45}
+  .doc .d b{color:var(--ink);font-weight:600;font-family:"Archivo",sans-serif;font-size:14.5px}
+  @media(max-width:560px){.doc{flex-direction:column;gap:4px} .doc .code{width:auto}}
+
+  /* next-steps numbered — a real ordered sequence */
+  ol.next{counter-reset:n;list-style:none;margin:0;padding:0}
+  ol.next li{
+    position:relative;padding:16px 0 16px 52px;border-top:1px solid var(--hair);
+    font-size:16.5px;color:var(--ink-soft);line-height:1.5;
+  }
+  ol.next li:first-child{border-top:none}
+  ol.next li::before{
+    counter-increment:n;content:counter(n,decimal-leading-zero);
+    position:absolute;left:0;top:15px;font-family:"IBM Plex Mono",monospace;
+    font-size:13px;font-weight:600;color:var(--teal);
+    border:1px solid var(--teal);border-radius:6px;padding:3px 7px;
+  }
+  ol.next li b{color:var(--ink);font-weight:600}
+  ol.next li .who{
+    display:inline-block;font-family:"IBM Plex Mono",monospace;font-size:10.5px;
+    letter-spacing:.06em;text-transform:uppercase;padding:1px 7px;border-radius:4px;margin-left:2px;
+    background:var(--surface-2);border:1px solid var(--hair-strong);color:var(--ink-faint);
+  }
+  .who.you{color:var(--rust);border-color:var(--rust)}
+  .who.done{color:var(--green);border-color:var(--green)}
+
+  footer{border-top:1px solid var(--hair);padding:34px 0 60px;color:var(--ink-faint);font-family:"IBM Plex Mono",monospace;font-size:12px;line-height:1.7}
+  footer b{color:var(--ink-soft)}
+
+  .kicker{font-family:"IBM Plex Mono",monospace;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);margin:0 0 6px;font-weight:600}
+  .two{display:grid;grid-template-columns:1fr;gap:22px}
+  @media(min-width:720px){.two{grid-template-columns:1fr 1fr}}
+  .fade{opacity:0;transform:translateY(8px);animation:rise .7s cubic-bezier(.2,.7,.2,1) forwards}
+  @keyframes rise{to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="masthead fade">
+      <button class="themebtn mono" id="tt" aria-label="Toggle colour theme">◐ theme</button>
+      <p class="eyebrow"><span class="dot"></span>Orbital Momentum-Exchange Tether Program &nbsp;·&nbsp; Program Bible</p>
+      <h1 class="title"><span class="k">SKY</span>HOOK</h1>
+      <p class="subtitle">The buildable version of cheap space access — a spinning cable in orbit that catches a payload low and slow, and flings it high and fast for <em>almost no propellant</em>.</p>
+      <div class="chips">
+        <span class="chip"><span class="led teal"></span>Design canon&nbsp;<b>Rev B</b></span>
+        <span class="chip"><span class="led amber"></span>Rev C&nbsp;<b>gated on quotes</b></span>
+        <span class="chip"><span class="led green"></span>Physics&nbsp;<b>verified</b></span>
+        <span class="chip mono">Updated 24 Aug 2026</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <div class="oneminute fade">
+    <p class="lbl">In one minute — read this if nothing else</p>
+    <p><strong>What it is:</strong> a rotating tether (a "skyhook" or "rotovator") orbiting Earth, spinning end-over-end. At the bottom of each swing its lower tip briefly moves slowly enough that a small suborbital rocket can meet it, hand off a payload, and turn around. Half a rotation later the payload is released at the top of the swing moving <em>faster than orbital velocity</em> — thrown to GEO, the Moon, or beyond, with no upper stage.</p>
+    <p><strong>Why it can work now:</strong> it needs no new physics and no unobtainium — just existing high-strength fiber (Dyneema, Zylon), flight-proven tether dynamics, and modern autonomous rendezvous. It is <em>not</em> a space elevator; those need materials that don't exist.</p>
+    <p><strong>The business:</strong> a "momentum bank." Each throw withdraws orbital momentum; each catch of returning mass deposits it back; the gap is refilled by propellantless electrodynamic reboost (solar electricity pushing on Earth's magnetic field). The durable money is in high-energy destinations (GTO, cislunar), where the tether replaces a whole rocket stage and cheap launch can't compete.</p>
+    <p><strong>Where we are:</strong> the design is locked at Rev&nbsp;B, every load-bearing number is source-verified, and the four outreach messages that convert the last guesses into real quotes are <em>out the door</em>. The program is now waiting on replies — from fiber makers, a suborbital launcher, and a first customer.</p>
+  </div>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">01</span><h2>What the machine actually is</h2></div>
+    <div class="body-col">
+      <p class="lead">A cable up to a few hundred kilometres long, orbiting Earth while spinning around its own centre of mass. The spin is timed so the lower tip dips toward the upper atmosphere far slower than orbital speed.</p>
+      <p>A launch vehicle only has to reach that slow-moving tip — a fraction of the energy of reaching orbit — grab on, and let the rotation do the rest. The rocket equation is exponential, so shaving 3.5&nbsp;km/s off the velocity a vehicle must supply doesn't shave a bit off its cost; it collapses the propellant fraction and turns an "almost impossible" launcher into an easy one.</p>
+    </div>
+    <div class="diagram fade" aria-label="Schematic of the rotovator catch-and-release geometry">
+      <svg viewBox="0 0 720 300" role="img">
+        <defs>
+          <radialGradient id="earth" cx="30%" cy="30%" r="80%">
+            <stop offset="0%" stop-color="var(--teal-bright)" stop-opacity=".28"/>
+            <stop offset="100%" stop-color="var(--teal)" stop-opacity=".08"/>
+          </radialGradient>
+        </defs>
+        <!-- earth -->
+        <circle cx="120" cy="150" r="88" fill="url(#earth)" stroke="var(--teal)" stroke-width="1.4"/>
+        <text x="120" y="155" text-anchor="middle" class="mono" font-size="13" fill="var(--ink-soft)" font-family="IBM Plex Mono">EARTH</text>
+        <!-- orbit arc of centre of mass -->
+        <path d="M120 30 A 210 210 0 0 1 330 240" fill="none" stroke="var(--hair-strong)" stroke-width="1.4" stroke-dasharray="4 6"/>
+        <!-- centre of mass -->
+        <circle cx="330" cy="150" r="5.5" fill="var(--ink)"/>
+        <text x="330" y="135" text-anchor="middle" class="mono" font-size="11" fill="var(--ink-soft)" font-family="IBM Plex Mono">CoM · 610 km</text>
+        <!-- tether spinning: lower tip toward earth, upper tip out -->
+        <line x1="330" y1="150" x2="210" y2="150" stroke="var(--rust)" stroke-width="2.6"/>
+        <line x1="330" y1="150" x2="450" y2="150" stroke="var(--teal)" stroke-width="2.6"/>
+        <!-- lower tip -->
+        <circle cx="210" cy="150" r="6" fill="var(--rust)"/>
+        <text x="210" y="182" text-anchor="middle" class="mono" font-size="11" fill="var(--rust)" font-family="IBM Plex Mono">CATCH</text>
+        <text x="210" y="196" text-anchor="middle" class="mono" font-size="10.5" fill="var(--ink-faint)" font-family="IBM Plex Mono">4.05 km/s</text>
+        <!-- upper tip -->
+        <circle cx="450" cy="150" r="6" fill="var(--teal)"/>
+        <text x="450" y="128" text-anchor="middle" class="mono" font-size="11" fill="var(--teal-bright)" font-family="IBM Plex Mono">RELEASE</text>
+        <text x="450" y="114" text-anchor="middle" class="mono" font-size="10.5" fill="var(--ink-faint)" font-family="IBM Plex Mono">11.05 km/s › escape</text>
+        <!-- rotation arrows -->
+        <path d="M330 96 A 54 54 0 0 1 384 150" fill="none" stroke="var(--ink-faint)" stroke-width="1.3" marker-end="url(#ar)"/>
+        <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="var(--ink-faint)"/></marker></defs>
+        <!-- rising rocket -->
+        <path d="M150 250 q 30 -40 55 -95" fill="none" stroke="var(--rust)" stroke-width="1.6" stroke-dasharray="3 4"/>
+        <text x="150" y="266" text-anchor="middle" class="mono" font-size="10.5" fill="var(--ink-faint)" font-family="IBM Plex Mono">suborbital leg</text>
+      </svg>
+      <p class="dcap">The lower tip (rust) meets a suborbital vehicle at ~4&nbsp;km/s and half-rotation later the upper tip (teal) releases above escape velocity. The centre of mass stays in a 610&nbsp;km orbit; momentum lost to a throw is repaid by electrodynamic reboost or a returning catch.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">02</span><h2>The one idea to remember: it's a momentum bank</h2></div>
+    <div class="thesis fade">
+      <p><strong>The skyhook is not a free-energy machine — it is a bank whose currency is orbital momentum.</strong> Every payload thrown upward is a <em>withdrawal</em> (the tether's orbit drops a little). Every mass caught coming <em>down</em> — a returning capsule, deorbiting satellite, one day lunar or asteroid material — is a <em>deposit</em> (the orbit rises).</p>
+      <p>Balance the two-way traffic and the tether sustains itself almost for free. The imbalance is topped up by electrodynamic reboost: current through the tether pushes against Earth's magnetic field, producing thrust from sunlight and <strong>zero propellant</strong>. The business is the spread — charge for throws priced far below rocket propellant, refill momentum at the cost of electricity.</p>
+      <p>This is why the long game ties to asteroid mining and lunar supply: two-way traffic isn't a nice-to-have, it's the gross-margin engine. The rotovator is the <em>toll bridge</em>; the mining economy is the town that grows up around it.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">03</span><h2>The locked design — Rev B reference sheet</h2></div>
+    <p class="lead body-col">These are canon. Any analysis states which revision it assumes; nothing here is improvised. Derived values are computed from the two locked inputs plus standard Earth constants.</p>
+    <div class="tablewrap fade">
+      <table>
+        <thead><tr><th>Parameter</th><th class="num">Value</th><th>Status / note</th></tr></thead>
+        <tbody>
+          <tr><td class="rowname">Centre-of-mass altitude</td><td class="num">610 km</td><td>Locked (Rev A)</td></tr>
+          <tr><td class="rowname">Tether half-length (L)</td><td class="num">320 km</td><td>Locked</td></tr>
+          <tr><td class="rowname">Tip speed (v_tip)</td><td class="num">3.50 km/s</td><td>Reaffirmed under coupled costing <span class="tag cert">CERTAIN</span></td></tr>
+          <tr><td class="rowname">Stress safety factor</td><td class="num">2.5</td><td>Locked</td></tr>
+          <tr><td class="rowname">Orbital velocity (derived)</td><td class="num">7.55 km/s</td><td>Circular orbit at 610 km</td></tr>
+          <tr><td class="rowname">Lower-tip catch speed</td><td class="num">4.05 km/s</td><td>ECI, bottom of swing — the suborbital handoff</td></tr>
+          <tr><td class="rowname">Upper-tip release speed</td><td class="num">11.05 km/s</td><td>Exceeds local escape (10.44) — direct to Moon/interplanetary</td></tr>
+          <tr><td class="rowname">Tip acceleration</td><td class="num">3.9 g</td><td>Payload &amp; grapple rated to this</td></tr>
+          <tr><td class="rowname">Mass ratio (tether ÷ payload)</td><td class="num">440×</td><td>Both arms, Moravec closed form, at 0% strength derate — 15% / 30% derate give 990× / 3,086× <span class="tag cert">CERTAIN</span></td></tr>
+          <tr><td class="rowname">Construction</td><td class="num">hybrid</td><td>UHMWPE (Dyneema) bulk + Zylon outer 20 km hot section <span class="tag like">LIKELY</span></td></tr>
+          <tr><td class="rowname">Delivered cost ladder</td><td class="num">$3,919 / $1,538 / $658</td><td>$/kg conservative · baseline · optimistic <span class="tag spec">SPECULATIVE</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="body-col" style="margin-top:20px"><strong>The bootstrap rule:</strong> we don't build the 2,200-tonne mature tether on day one. Early phases start ten times lighter and slower (tip speed 1.5–2.0&nbsp;km/s, mild taper), earn revenue, and the skyhook <em>lifts its own upgrade mass</em>. It grows like a city, not a cathedral.</p>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">04</span><h2>The economics, honestly</h2></div>
+    <div class="two">
+      <div class="body-col">
+        <h3>Where the money is</h3>
+        <p>Marginal cost of a throw is essentially electricity — a few dollars per kg. The price a customer pays above that is margin to repay the capital. But the <em>delivered</em> cost they compare against includes the suborbital rocket leg to the tip, and that leg is <strong>60–85% of our cost</strong> and the single biggest lever.</p>
+        <p>The durable advantage is <strong>not</strong> beating cheap rockets to LEO — mature reusables will win that race. It's the high-energy lanes: GTO, GEO, cislunar, where the tether substitutes for an entire upper stage and its propellant. That gap is set by the rocket equation, not by anyone's price sheet, so it survives cheap launch.</p>
+      </div>
+      <div class="body-col">
+        <h3>The hedge, and the knife-edge</h3>
+        <p>The rocket leg is the <em>same industrial capability</em> as cheap launch — so if launch prices crash (bad for our LEO delta), our dominant cost crashes with it. That correlation trims the downside <strong>only if someone will still sell us the leg near cost.</strong></p>
+        <p>Honest weak spot: the conservative case is knife-edge. In a cheap-launch world with an expensive leg, even cislunar margin nearly vanishes. The case needs either an expensive-launch world <em>or</em> the correlation hedge intact — it cannot survive cheap launch paired with an expensive leg.</p>
+      </div>
+    </div>
+    <div class="risk fade">
+      <p class="lbl">Kill criterion</p>
+      <p>If a dedicated reusable ~4&nbsp;km/s vehicle can't credibly beat a firm cost ceiling (recorded internally) by the Phase-2 funding decision, the conservative case fails. And if launch prices collapse <em>while our leg stays expensive</em>, even cislunar goes underwater. The whole reason the launch-provider inquiry went out first is that its answer decides which world we're in.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">05</span><h2>Where the program stands</h2></div>
+    <p class="lead body-col">Everything the program has produced, in flight, or still owes — at a glance.</p>
+    <div class="ledger">
+      <div class="lane done fade">
+        <div class="lane-head"><span class="led green"></span><h3>Done &amp; verified</h3><span class="count">green</span></div>
+        <ul>
+          <li><b>Founding document</b> — full physics, subsystems, roadmap, economics</li>
+          <li><b>Rev A → Rev B</b> design lock, with a costed hybrid-construction decision</li>
+          <li><b>VM-001 / VM-002</b> — every load-bearing number red-teamed against primary sources</li>
+          <li><b>RN-001</b> — fiber pricing, rocket-leg anchors, launch canon, HASTOL/Moravec/MXER extraction</li>
+          <li><b>TS-001</b> — tip-speed trade study; 3.5 km/s reaffirmed, capex erratum caught &amp; fixed</li>
+          <li>Two interactive <b>economic simulators</b> reconciled to canon</li>
+          <li><b>AC-001</b> — three named anchor-customer leads</li>
+        </ul>
+      </div>
+      <div class="lane flight fade">
+        <div class="lane-head"><span class="led teal"></span><h3>In flight — awaiting reply</h3><span class="count">teal</span></div>
+        <ul>
+          <li><b>Suborbital launch provider</b> — leg price vs. deployment velocity <em>(inquiry sent)</em></li>
+          <li><b>Fiber maker #1</b> — high-temp fiber budgetary quote <em>(inquiry sent)</em></li>
+          <li><b>Fiber maker #2</b> — UHMWPE quote + creep data <em>(inquiry sent)</em></li>
+          <li><b>Prospective first customer</b> — opening conversation <em>(inquiry sent)</em></li>
+          <li>Follow-up nudges scheduled <em>(counterparty names &amp; dates internal)</em></li>
+        </ul>
+      </div>
+      <div class="lane open fade">
+        <div class="lane-head"><span class="led amber"></span><h3>Still open</h3><span class="count">amber</span></div>
+        <ul>
+          <li><b>Rev C</b> — reopens once the leg-cost-vs-Δv slope arrives</li>
+          <li>Convert every fiber/leg estimate to a real <b>quote</b></li>
+          <li>A signed <b>anchor customer</b> (leads exist, none signed)</li>
+          <li><b>Moravec 1977</b> original text (needs a library / browser)</li>
+          <li>Kitchen-scale <b>splice test</b> + UHMWPE creep coupons</li>
+          <li>Apply wording fixes to site / teaser / deck / FAQ</li>
+          <li>Tidy <b>duplicate files</b> in the project</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">06</span><h2>The honest hard parts</h2></div>
+    <div class="body-col">
+      <p class="lead">Credibility is a capital asset. These are named plainly in every program document — the reader who forgets everything else should remember that the program is honest about them.</p>
+      <p><strong>Tether joints at scale</strong> — splices must hit ≥85% of parent-fiber strength across thousands of segments. <strong>Precision rendezvous</strong> — meeting a moving tip within seconds at hypersonic closing speeds (tractable, but real; YES2 flew the physics yet missed its landing accuracy by ~1,250 km on an avionics bug). <strong>Long-duration fiber survivability</strong> — UV, atomic oxygen, thermal cycling, and now UHMWPE creep over a decade. <strong>Conjunction management</strong> — a multi-hundred-km rotating structure sweeps an enormous volume through crowded orbits. <strong>Financing the Phase-2 step</strong> — the jump from demonstrator to first commercial system is the valley of death.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">07</span><h2>The phased plan — how it gets built</h2></div>
+    <div class="tablewrap fade">
+      <table>
+        <thead><tr><th>Phase</th><th>What it proves</th><th class="num">Budget class</th></tr></thead>
+        <tbody>
+          <tr><td class="rowname">0 — Foundations</td><td>Digital twin, fiber/joint qualification, grapple ground demo, regulatory groundwork</td><td class="num">$10–30M</td></tr>
+          <tr><td class="rowname">1 — Demonstrators</td><td>"Spinner" then "Catch": first orbital momentum-exchange throw of a real test mass</td><td class="num">$60–150M</td></tr>
+          <tr><td class="rowname">2 — "Lariat"</td><td>First commercial skyhook: upper-stage replacement, LEO→GTO boost, deorbit services</td><td class="num">$1–3B</td></tr>
+          <tr><td class="rowname">3 — "Mainline"</td><td>Full HASTOL-class system, dedicated suborbital fleet, daily cadence, &lt;$300/kg</td><td class="num">$5–15B</td></tr>
+          <tr><td class="rowname">4 — Network</td><td>Second skyhook + a lunar tether: a momentum-conserving Earth–Moon conveyor</td><td class="num">—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="body-col" style="margin-top:18px"><strong>Standing rule:</strong> no phase may be started whose failure would kill the company. Each must degrade gracefully into a smaller profitable business.</p>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">08</span><h2>The document set — what each file is</h2></div>
+    <div class="docs fade">
+      <div class="doc"><span class="code">Founding&nbsp;doc</span><span class="d"><b>skyhook_project_instructions.md</b> — the ~6,000-word bible: physics, subsystems, operations, roadmap, economics, rules.</span></div>
+      <div class="doc"><span class="code">RB-001</span><span class="d"><b>skyhook_rev_b.md</b> — the current design canon: what Rev B locks, the cost ladders, kill criteria.</span></div>
+      <div class="doc"><span class="code">TS-001</span><span class="d"><b>skyhook_rev_c_tradestudy.md</b> — tip-speed vs. rocket-leg trade; reaffirms 3.5 km/s; corrects the capex.</span></div>
+      <div class="doc"><span class="code">VM-001/002</span><span class="d"><b>skyhook_verification_memo.md</b> — the trust anchor: every number red-teamed, two correction passes.</span></div>
+      <div class="doc"><span class="code">RN-001</span><span class="d"><b>skyhook_research_notes_2026-08.md</b> — fiber prices, rocket-leg anchors, launch canon, primary sources.</span></div>
+      <div class="doc"><span class="code">AC-001</span><span class="d"><b>skyhook_anchor_customers.md</b> — three qualified anchor-customer leads (names held internally).</span></div>
+      <div class="doc"><span class="code">OP-001</span><span class="d"><b>skyhook_outreach_pack.md</b> — the emails that convert estimates into quotes.</span></div>
+      <div class="doc"><span class="code">Tools</span><span class="d"><b>skyhook-sim.jsx / skyhook_no_leo_stress_test.jsx</b> — interactive economic &amp; political simulators.</span></div>
+      <div class="doc"><span class="code">Manifest</span><span class="d"><b>skyhook_program_manifest.md</b> — the master index of everything, with trust levels.</span></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head"><span class="sec-num">09</span><h2>What happens next</h2></div>
+    <p class="lead body-col">The bottleneck is no longer analysis — it's other people's inboxes. The next moves are outreach replies and the decisions they unlock.</p>
+    <ol class="next fade">
+      <li><b>Wait on the four replies.</b> A launch provider, two fiber makers, and a prospective first customer — all sent, with follow-up nudges scheduled. <span class="who done">sent</span></li>
+      <li><b>When the launch-provider number lands, re-run Rev C.</b> Its leg-cost-vs-velocity answer is the one datapoint the tip-speed lock depends on. <span class="who">claude</span></li>
+      <li><b>When fiber quotes land, upgrade the cost ladders</b> from estimate to grade-A, and re-run the delivered-$/kg model. <span class="who">claude</span></li>
+      <li><b>Chase the Moravec 1977 original</b> via a library or a plain browser — the CMU archive is blocked from the cloud. <span class="who you">you</span></li>
+      <li><b>Clean up the duplicate files</b> in the project (keep newest of each). <span class="who you">you</span></li>
+      <li><b>Cite flying commercial GEO-servicing revenue</b> in the financial model as proof the market pays. <span class="who">claude</span></li>
+    </ol>
+  </section>
+
+  <footer>
+    <p><b>SKYHOOK — Program Bible.</b> Design canon: Rev&nbsp;B (RB-001). Compiled 24 Aug 2026 from the founding document, VM-001/002, RN-001, TS-001, AC-001 and the program manifest.</p>
+    <p>Trust legend — <span class="tag cert">CERTAIN</span> physics &amp; sourced fact · <span class="tag like">LIKELY</span> engineering judgement on verified inputs · <span class="tag spec">SPECULATIVE</span> market &amp; cost assumptions awaiting vendor / customer data. Build the base case on conservative numbers only.</p>
+  </footer>
+</main>
+
+<script>
+  (function(){
+    var b=document.getElementById('tt'),r=document.documentElement;
+    function cur(){var t=r.getAttribute('data-theme');if(t)return t;return window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';}
+    b.addEventListener('click',function(){var n=cur()==='dark'?'light':'dark';r.setAttribute('data-theme',n);});
+  })();
+</script>
+</body>
+</html>

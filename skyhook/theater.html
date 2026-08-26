@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skyhook Orbit Theater — 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{
+    --teal:#33b5a6; --teal-bright:#5fe6d4; --rust:#e0764a; --green:#63c58a;
+    --warm:#ffc38f; --ink:#e9f1f0; --ink-soft:#9fb2b6; --ink-faint:#5e727a;
+    --panel:rgba(9,17,20,.72); --hair:rgba(90,120,124,.28);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:#05090e;font-family:"Archivo",system-ui,sans-serif;overflow:hidden;color:var(--ink);
+    -webkit-font-smoothing:antialiased}
+  canvas{display:block}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+
+  /* cinematic vignette + top/bottom scrims */
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(120% 90% at 50% 42%,transparent 55%,rgba(3,6,10,.55) 100%)}
+
+  /* HUD */
+  #hud{position:fixed;top:0;left:0;right:0;z-index:5;padding:16px 18px 26px;
+    display:flex;gap:10px;flex-wrap:wrap;align-items:center;
+    background:linear-gradient(180deg,rgba(5,9,14,.86),transparent)}
+  .brand{display:flex;flex-direction:column;margin-right:6px;line-height:1}
+  .brand .k{font-family:"Archivo",sans-serif;font-weight:800;letter-spacing:.02em;font-size:18px}
+  .brand .k b{color:var(--teal)}
+  .brand .sub{font-family:"IBM Plex Mono",monospace;font-size:9.5px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--ink-faint);margin-top:4px}
+  button{background:var(--panel);color:var(--ink);border:1px solid var(--hair);border-radius:8px;
+    padding:8px 14px;font-weight:600;font-size:12.5px;cursor:pointer;font-family:inherit;letter-spacing:.02em;
+    backdrop-filter:blur(6px);display:inline-flex;align-items:center;gap:7px;transition:border-color .15s,color .15s,background .15s}
+  button:hover{border-color:var(--teal);color:#fff}
+  button .g{width:8px;height:8px;border-radius:50%;flex:none}
+  button#catchBtn .g{background:var(--rust)} button#throwBtn .g{background:var(--teal-bright)}
+  button#pbtn .g{background:var(--warm)} button#resetBtn .g{background:var(--ink-faint)}
+  button:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+  .warp{display:inline-flex;align-items:center;gap:9px;background:var(--panel);border:1px solid var(--hair);
+    border-radius:8px;padding:7px 13px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--ink-soft);backdrop-filter:blur(6px)}
+  input[type=range]{accent-color:var(--teal);vertical-align:middle;width:104px;cursor:pointer}
+  #warpv{color:var(--teal-bright);min-width:38px;text-align:right}
+  .hint{font-size:11px;color:var(--ink-faint);margin-left:auto;letter-spacing:.02em;font-family:"IBM Plex Mono",monospace}
+
+  /* message line */
+  #msg{position:fixed;top:76px;left:20px;right:20px;z-index:5;font-size:14px;color:var(--teal-bright);
+    font-weight:600;max-width:64ch;line-height:1.4;text-shadow:0 1px 12px rgba(0,0,0,.7);
+    transition:opacity .3s}
+  #msg .r{color:var(--rust)} #msg .g{color:var(--green)}
+
+  /* stats readout */
+  #stats{position:fixed;bottom:0;left:0;right:0;z-index:5;padding:22px 18px 16px;
+    display:flex;gap:8px;flex-wrap:wrap;
+    background:linear-gradient(0deg,rgba(5,9,14,.9),transparent)}
+  .stat{background:var(--panel);border:1px solid var(--hair);border-radius:9px;padding:8px 13px;
+    backdrop-filter:blur(6px);min-width:96px}
+  .stat .v{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;font-size:15px;
+    font-weight:600;color:var(--ink)}
+  .stat .v.accent{color:var(--teal-bright)} .stat .v.rust{color:var(--rust)} .stat .v.warm{color:var(--warm)}
+  .stat .l{font-family:"IBM Plex Mono",monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--ink-faint);margin-top:3px}
+  @media(max-width:640px){
+    .hint{display:none}
+    #stats{gap:6px;padding-top:16px}.stat{min-width:0;flex:1;padding:7px 10px}.stat .v{font-size:13px}
+    #msg{font-size:12.5px;top:118px}
+  }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div class="brand"><span class="k">SKY<b>HOOK</b></span><span class="sub">Orbit Theater · Rev B</span></div>
+  <button id="catchBtn" onclick="doCatch()"><span class="g"></span>Catch</button>
+  <button id="throwBtn" onclick="doThrow()"><span class="g"></span>Throw</button>
+  <button id="pbtn" onclick="togglePause()"><span class="g"></span>Pause</button>
+  <button id="resetBtn" onclick="resetScene()"><span class="g"></span>Reset</button>
+  <span class="warp">warp <input type="range" id="warp" min="1" max="300" value="80"><span id="warpv" class="mono">80×</span></span>
+  <span class="hint">drag to orbit · wheel to zoom</span>
+</div>
+<div id="msg"></div>
+<div id="stats"></div>
+<div id="vignette"></div>
+
+<script>
+/* ============================================================================
+   PHYSICS IS LOCKED (Rev A). Constants and the catch/throw/ballistic math below
+   are preserved verbatim from the validated theater — only rendering, palette,
+   and type were changed (per the rotovator-rev-a rule: never bend the physics
+   for the shot, change the camera instead).
+   ========================================================================== */
+const MU=398600, RE=6371;
+const ALT=610, L=320, VTIP=3.5;
+const R0=RE+ALT, VORB=Math.sqrt(MU/R0), OM=VTIP/L;   // rad/s spin
+const ORB_OM=VORB/R0;                                 // rad/s orbit
+let warp=80, paused=false, simT=0;
+let orbA=0, spinA=0;
+let payload=null, attached=false, trail=[], caughtSign=1;
+
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0x05090e,0.0000035);
+const cam=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,1,300000);
+const ren=new THREE.WebGLRenderer({antialias:true});
+ren.setSize(innerWidth,innerHeight); ren.setPixelRatio(Math.min(2,devicePixelRatio));
+ren.setClearColor(0x05090e,1);
+document.body.appendChild(ren.domElement);
+
+/* ---- reusable radial glow sprite texture ---- */
+function glowTex(){
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  const g=c.getContext('2d').createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.25,'rgba(255,255,255,.55)');
+  g.addColorStop(1,'rgba(255,255,255,0)');
+  const ctx=c.getContext('2d'); ctx.fillStyle=g; ctx.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+const GLOW=glowTex();
+function makeGlow(color,scale){
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:GLOW,color:color,blending:THREE.AdditiveBlending,
+    transparent:true,depthWrite:false}));
+  s.scale.setScalar(scale); return s;
+}
+
+/* ---- lighting ---- */
+scene.add(new THREE.AmbientLight(0x2a3a48,0.9));
+const sun=new THREE.DirectionalLight(0xfff2e0,1.45); sun.position.set(3,1.1,2.2); scene.add(sun);
+const rim=new THREE.DirectionalLight(0x2f6f78,0.5); rim.position.set(-2,-0.4,-1.5); scene.add(rim);
+// distant sun glow
+const sunGlow=makeGlow(0xfff0d8,52000); sunGlow.position.copy(sun.position).multiplyScalar(60000); scene.add(sunGlow);
+
+/* ---- starfield (two layers, subtle colour variation) ---- */
+function stars(n,r,size,color,op){
+  const g=new THREE.BufferGeometry(),v=[];
+  for(let i=0;i<n;i++){const th=Math.random()*Math.PI*2,ph=Math.acos(2*Math.random()-1);
+    v.push(r*Math.sin(ph)*Math.cos(th),r*Math.sin(ph)*Math.sin(th),r*Math.cos(ph));}
+  g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+  return new THREE.Points(g,new THREE.PointsMaterial({color:color,size:size,sizeAttenuation:true,
+    transparent:true,opacity:op}));
+}
+scene.add(stars(1400,110000,55,0xc8d6ec,.9));
+scene.add(stars(700,125000,90,0x8fb0d6,.55));
+
+/* ---- stylised technical globe ---- */
+const earth=new THREE.Mesh(new THREE.SphereGeometry(RE,72,54),
+  new THREE.MeshPhongMaterial({color:0x0e2f39,emissive:0x05161c,specular:0x2f8f88,shininess:14}));
+scene.add(earth);
+// graticule
+scene.add(new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.SphereGeometry(RE*1.002,36,20)),
+  new THREE.LineBasicMaterial({color:0x2f8f86,transparent:true,opacity:.14})));
+// thin inner atmosphere band
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(RE+90,48,32),
+  new THREE.MeshBasicMaterial({color:0x8fe8ff,transparent:true,opacity:.045,side:THREE.BackSide})));
+// fresnel atmosphere glow
+const atmoMat=new THREE.ShaderMaterial({
+  uniforms:{glowColor:{value:new THREE.Color(0x33b5a6)}},
+  vertexShader:`varying float i;void main(){vec3 n=normalize(normalMatrix*normal);
+    vec3 v=normalize(-(modelViewMatrix*vec4(position,1.0)).xyz);
+    i=pow(1.0-dot(n,v),3.0);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`uniform vec3 glowColor;varying float i;void main(){gl_FragColor=vec4(glowColor,i);}`,
+  side:THREE.BackSide,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(RE+230,48,32),atmoMat));
+
+/* ---- CoM orbit ring ---- */
+{const pts=[];for(let i=0;i<=256;i++){const a=i/256*Math.PI*2;pts.push(new THREE.Vector3(R0*Math.cos(a),0,R0*Math.sin(a)));}
+ const ring=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+   new THREE.LineDashedMaterial({color:0x4a6f78,dashSize:130,gapSize:170,transparent:true,opacity:.6}));
+ ring.computeLineDistances(); scene.add(ring);}
+
+/* ---- tether: two TAPERED cylinders (fat at hub, thin at tips) + bright core line ---- */
+const hubR=34, tipR=6;
+function makeArm(){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(tipR,hubR,L,10,1,true),
+    new THREE.MeshBasicMaterial({color:0x1f7a70,transparent:true,opacity:.55,side:THREE.DoubleSide}));
+  scene.add(m); return m;
+}
+const armA=makeArm(), armB=makeArm();
+const NSEG=24;
+const tetherGeo=new THREE.BufferGeometry();
+tetherGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array((NSEG+1)*3),3));
+const tether=new THREE.Line(tetherGeo,new THREE.LineBasicMaterial({color:0x9ff2e6}));
+scene.add(tether);
+
+/* ---- hub, tips, payload (each with an additive glow halo) ---- */
+const hub=new THREE.Mesh(new THREE.IcosahedronGeometry(30,1),new THREE.MeshBasicMaterial({color:0xffc38f}));
+const hubGlow=makeGlow(0xffb37a,340); scene.add(hub); scene.add(hubGlow);
+const tipA=new THREE.Mesh(new THREE.OctahedronGeometry(30,0),new THREE.MeshBasicMaterial({color:0xe0764a}));
+const tipB=tipA.clone(); scene.add(tipA); scene.add(tipB);
+const tipAGlow=makeGlow(0xe0764a,300), tipBGlow=makeGlow(0x49cebd,300); scene.add(tipAGlow); scene.add(tipBGlow);
+const payloadMesh=new THREE.Mesh(new THREE.SphereGeometry(20,18,14),new THREE.MeshBasicMaterial({color:0x63c58a}));
+const payGlow=makeGlow(0x63c58a,260); payloadMesh.visible=false; payGlow.visible=false;
+scene.add(payloadMesh); scene.add(payGlow);
+// event flash (catch/throw)
+const flash=makeGlow(0xffffff,10); flash.visible=false; scene.add(flash);
+let flashT=0, flashColor=new THREE.Color(0xffffff), flashMax=900;
+
+const trailGeo=new THREE.BufferGeometry();
+const trailMax=3000;
+trailGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(trailMax*3),3));
+const trailLine=new THREE.Line(trailGeo,new THREE.LineBasicMaterial({color:0x63c58a,transparent:true,opacity:.9}));
+trailLine.frustumCulled=false; scene.add(trailLine);
+
+/* ---- camera control (unchanged behaviour) ---- */
+let camTheta=0.9, camPhi=1.12, camDist=2600, drag=false, lx=0, ly=0, follow=true;
+addEventListener('mousedown',e=>{if(e.target.tagName==='CANVAS'){drag=true;lx=e.clientX;ly=e.clientY;}});
+addEventListener('mouseup',()=>drag=false);
+addEventListener('mousemove',e=>{if(drag){camTheta-=(e.clientX-lx)*0.005;camPhi=Math.max(0.1,Math.min(3.0,camPhi-(e.clientY-ly)*0.005));lx=e.clientX;ly=e.clientY;}});
+addEventListener('wheel',e=>{camDist=Math.max(700,Math.min(60000,camDist*(1+e.deltaY*0.001)));},{passive:true});
+addEventListener('touchstart',e=>{drag=true;lx=e.touches[0].clientX;ly=e.touches[0].clientY;},{passive:true});
+addEventListener('touchend',()=>drag=false);
+addEventListener('touchmove',e=>{if(drag){camTheta-=(e.touches[0].clientX-lx)*0.006;camPhi=Math.max(0.1,Math.min(3.0,camPhi-(e.touches[0].clientY-ly)*0.006));lx=e.touches[0].clientX;ly=e.touches[0].clientY;}},{passive:true});
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight);});
+document.getElementById('warp').oninput=function(){warp=+this.value;document.getElementById('warpv').textContent=warp+'×';};
+
+/* ---- physics helpers (verbatim) ---- */
+function hubPos(){return new THREE.Vector3(R0*Math.cos(orbA),0,R0*Math.sin(orbA));}
+function radial(){return hubPos().clone().normalize();}
+function tangent(){return new THREE.Vector3(-Math.sin(orbA),0,Math.cos(orbA));}
+function tetherDir(){const r=radial(),t=tangent();
+  return r.clone().multiplyScalar(Math.cos(spinA)).add(t.clone().multiplyScalar(Math.sin(spinA)));}
+function tipPos(sign){return hubPos().add(tetherDir().multiplyScalar(sign*L));}
+function tipVel(sign){const t=tangent().multiplyScalar(VORB);const r=radial(),tt=tangent();
+  const dDir=r.clone().multiplyScalar(-Math.sin(spinA)).add(tt.clone().multiplyScalar(Math.cos(spinA)));
+  return t.add(dDir.multiplyScalar(sign*L*OM));}
+function lowerSign(){return tipPos(1).length()<tipPos(-1).length()?1:-1;}
+
+/* ---- message + events ---- */
+function msg(s){document.getElementById('msg').innerHTML=s;}
+function fireFlash(pos,color){flash.position.copy(pos);flash.material.color.set(color);flashT=1;flash.visible=true;}
+window.doCatch=function(){
+  if(attached){msg('<span class="r">Payload already aboard</span> — throw it first.');return;}
+  caughtSign=lowerSign();
+  attached=true; payload=null; trail=[]; trailGeo.setDrawRange(0,0);
+  fireFlash(tipPos(caughtSign),0xe0764a);
+  msg('<span class="r">CAUGHT</span> at the lower tip. Riding the swing — throw near the top for maximum energy.');
+};
+window.doThrow=function(){
+  if(!attached){msg('Nothing aboard — <span class="r">catch first</span>.');return;}
+  attached=false;
+  const p=tipPos(caughtSign), v=tipVel(caughtSign);
+  payload={p:p,v:v};
+  fireFlash(p,0x5fe6d4);
+  const vesc=Math.sqrt(2*MU/p.length());
+  msg('<span class="g">RELEASED</span> at '+v.length().toFixed(2)+' km/s · local escape '+vesc.toFixed(2)+' km/s → '+
+      (v.length()>=vesc?'<span class="g">ESCAPE trajectory ✦</span>':'high-energy ellipse'));
+};
+window.togglePause=function(){paused=!paused;
+  document.getElementById('pbtn').innerHTML=(paused?'<span class="g"></span>Play':'<span class="g"></span>Pause');};
+window.resetScene=function(){orbA=0;spinA=0;simT=0;payload=null;attached=false;trail=[];trailGeo.setDrawRange(0,0);
+  payGlow.visible=false;flash.visible=false;msg('Rev B reference design · <span class="r">Catch</span> at the bottom of the swing, <span class="g">Throw</span> near the top.');};
+
+/* ---- orient a tapered arm cylinder from hub outward along dir ---- */
+const UP=new THREE.Vector3(0,1,0), q=new THREE.Quaternion();
+function placeArm(mesh,dir,sign){
+  const d=dir.clone().multiplyScalar(sign);           // outward direction of this arm
+  mesh.position.copy(hubPos()).add(d.clone().multiplyScalar(L/2));
+  q.setFromUnitVectors(UP,d);                          // cylinder base(hub, fat) → tip(thin) points +Y by default;
+  mesh.quaternion.copy(q);                             // radiusTop=tip(thin) at +Y end = outward. correct.
+}
+
+/* ---- main loop ---- */
+let last=performance.now();
+function loop(now){
+  const fdt=Math.min(0.05,(now-last)/1000); last=now;
+  if(!paused){
+    const sdt=fdt*warp;
+    orbA+=ORB_OM*sdt; spinA+=OM*sdt; simT+=sdt;
+    if(payload){
+      const n=Math.max(1,Math.ceil(sdt/2)), h=sdt/n;
+      for(let i=0;i<n;i++){
+        const r=payload.p.length(), a=payload.p.clone().multiplyScalar(-MU/(r*r*r));
+        payload.v.add(a.multiplyScalar(h)); payload.p.add(payload.v.clone().multiplyScalar(h));
+      }
+      if(trail.length<trailMax){trail.push(payload.p.clone());
+        const arr=trailGeo.attributes.position.array; const i=trail.length-1;
+        arr[i*3]=payload.p.x;arr[i*3+1]=payload.p.y;arr[i*3+2]=payload.p.z;
+        trailGeo.setDrawRange(0,trail.length); trailGeo.attributes.position.needsUpdate=true;}
+    }
+  }
+  const hp=hubPos(), dir=tetherDir();
+  // bright core filament
+  const arr=tetherGeo.attributes.position.array;
+  for(let i=0;i<=NSEG;i++){const s=(i/NSEG)*2-1, p=hp.clone().add(dir.clone().multiplyScalar(s*L));
+    arr[i*3]=p.x;arr[i*3+1]=p.y;arr[i*3+2]=p.z;}
+  tetherGeo.attributes.position.needsUpdate=true;
+  // tapered arms
+  placeArm(armA,dir,1); placeArm(armB,dir,-1);
+  // hub + tips
+  hub.position.copy(hp); hubGlow.position.copy(hp);
+  const pA=tipPos(1), pB=tipPos(-1);
+  tipA.position.copy(pA); tipB.position.copy(pB);
+  tipAGlow.position.copy(pA); tipBGlow.position.copy(pB);
+  // recolour tips by CURRENT function: lower = catch (rust), upper = release (teal)
+  const ls=lowerSign();
+  const loMesh=ls>0?tipA:tipB, hiMesh=ls>0?tipB:tipA;
+  const loGlow=ls>0?tipAGlow:tipBGlow, hiGlow=ls>0?tipBGlow:tipAGlow;
+  loMesh.material.color.set(0xe0764a); loGlow.material.color.set(0xe0764a);
+  hiMesh.material.color.set(0x49cebd); hiGlow.material.color.set(0x49cebd);
+  // spin the solids a touch for life
+  hub.rotation.y+=0.01; tipA.rotation.x+=0.02; tipB.rotation.x-=0.02;
+  // payload
+  payloadMesh.visible=attached||!!payload; payGlow.visible=payloadMesh.visible;
+  if(attached){payloadMesh.position.copy(tipPos(caughtSign));}
+  if(payload){payloadMesh.position.copy(payload.p);}
+  payGlow.position.copy(payloadMesh.position);
+  // flash decay
+  if(flash.visible){flashT-=fdt*2.2; if(flashT<=0){flash.visible=false;} else {
+    flash.scale.setScalar(flashMax*(1.15-flashT)); flash.material.opacity=Math.max(0,flashT);}}
+  // camera
+  const target=follow?hp:new THREE.Vector3();
+  cam.position.set(
+    target.x+camDist*Math.sin(camPhi)*Math.cos(camTheta),
+    target.y+camDist*Math.cos(camPhi),
+    target.z+camDist*Math.sin(camPhi)*Math.sin(camTheta));
+  cam.lookAt(target);
+  if(!drag) camTheta+=0.0005;
+  // stats
+  const lt=tipPos(ls).length()-RE;
+  const st=[
+    ['warm',ALT,'km · CoM alt'],['accent',VTIP,'km/s · tip speed'],
+    ['rust',lt.toFixed(0),'km · lower tip'],
+    ['',(2*Math.PI/OM/60).toFixed(1),'min · spin'],
+    ['',(2*Math.PI/ORB_OM/60).toFixed(0),'min · orbit'],
+    ['',(simT/60).toFixed(1),'min · elapsed'],
+    [attached?'rust':(payload?'accent':''),(attached?'ABOARD':(payload?'FREE':'—')),'payload']
+  ];
+  document.getElementById('stats').innerHTML=st.map(function(s){
+    return '<div class="stat"><div class="v '+s[0]+'">'+s[1]+'</div><div class="l">'+s[2]+'</div></div>';
+  }).join('');
+  ren.render(scene,cam);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+msg('Rev B reference design · <span class="r">Catch</span> at the bottom of the swing, <span class="g">Throw</span> near the top.');
+</script>
+</body>
+</html>
