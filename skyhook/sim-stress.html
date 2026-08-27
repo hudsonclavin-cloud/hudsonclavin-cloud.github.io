@@ -1,0 +1,595 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SKYHOOK — No-LEO Stress Test</title>
+<style>html,body{margin:0;background:#0f1115}#root{min-height:100vh}
+  #boot{color:#9aa0ab;font-family:system-ui;padding:40px;text-align:center}</style>
+</head><body>
+<div id="root"><div id="boot">Loading simulator…</div></div>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/prop-types@15/prop-types.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-is@18/umd/react-is.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<script type="text/babel" data-presets="react">
+const { useState, useMemo, useEffect, useRef } = React;
+const { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Cell, ComposedChart, Line, Legend } = Recharts;
+/* ============================================================================
+   SKYHOOK — NO-LEO INVESTMENT CASE STRESS-TESTER  +  BOTTOMS-UP $/kg BUILD-UP
+   ----------------------------------------------------------------------------
+   Answers the two questions the program flagged as its weakest inputs:
+     (1) Does the case clear the bar with the LEO revenue segment DISABLED?
+     (2) What is the skyhook's own delivered $/kg, built bottoms-up from the
+         3.5 km/s growth-option kinematics — not assumed?
+   NOTE (corrected 25 Aug 2026): this tool models the Phase-3 GROWTH OPTION
+   (v_tip 3.5 km/s, escape-class), NOT the near-term Rev A reference (2.5 km/s).
+   Its cislunar/escape thesis only exists at escape-class tip speed. The 2.5 km/s
+   reference is lighter (~41×) and does LEO→GTO work at a higher delivered $/kg
+   ($6,196 / $2,260 / $979). Construction lock (RB-001, hybrid UHMWPE+Zylon):
+   UHMWPE bulk + Zylon hot section — same mass ratio (444 vs 440, equal
+   specific strength), fiber bill −$0.4–0.7B, PBO capacity wall retired.
+   UPDATED 22 Aug 2026 (RN-001/RB-001): rocket-leg ladder re-based to the
+   honest era-gated values — today purchasable ≈ $13.6k/kg (sole current provider, grade A);
+   mature ladder $3,000 / $1,000 / $400 (cons/base/opt). The old $1,100
+   "conservative" was not conservative. Reboost energy re-laddered
+   83/48/33 kWh/kg at 20/35/50% chain efficiency (59.9 MJ/kg payload
+   energy gain, catch@100 km → escape-class release). Launch anchors
+   re-verified Aug 2026: F9 dedicated ≈ $3,245/kg, rideshare ≈ $7,000/kg
+   (unchanged), internal ≈ $629/kg [low-confidence est.], Starship realistic
+   commercial $500–1,000/kg. The floor that matters is still the internal-
+   cost floor, not retail.
+   ========================================================================== */
+
+const C = {
+  bg: "#0f1115", panel: "#171a21", panel2: "#1e222b", hair: "#2a2f3a",
+  ink: "#e8eaed", inkSoft: "#9aa0ab", inkFaint: "#6b7280",
+  teal: "#33b5a6", rust: "#d2693f", amber: "#d9a441", red: "#d9534f",
+  green: "#5cb85c", violet: "#8c7ae6", blue: "#4a90d9",
+};
+
+const START_YEAR = 2026;
+const HORIZON = 15;
+
+/* ---- 3.5 km/s GROWTH-OPTION constants (validated, do not edit casually) ----
+   These describe the Phase-3 growth option (escape-class), NOT the near-term
+   Rev A reference. The reference is v_tip 2.5 km/s: catch 5.05 km/s, release
+   10.05 km/s (below escape — high-energy ellipse), tip 2.0 g, mass ratio ~41×
+   both arms. This tool models the growth option because its cislunar/escape
+   economics only exist at escape-class tip speed. Mass ratio holds for both
+   Zylon and UHMWPE at SF 2.5 (Moravec closed form √π·x·e^{x²}·erf(x)). */
+const REVA = {
+  vOrb: 7.556,        // km/s at 610 km
+  vTip: 3.5,          // km/s — GROWTH OPTION (reference is 2.5)
+  tipG: 3.90,         // g at tip
+  upperRelease: 11.06,// km/s instantaneous (escape-class)
+  massRatioArm: 220,  // x payload per arm, SF 2.5 (UHMWPE 222 / Zylon 220)
+  massRatio2: 440,    // both arms (reference at 2.5 km/s is ~41×)
+  taper: 61,
+};
+
+/* ---------- small UI atoms ------------------------------------------------- */
+function Slider({ label, value, min, max, step, onChange, fmt, hint, accent }) {
+  return (
+    <div style={{ marginBottom: 15 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+        <span style={{ fontSize: 12.5, color: C.ink }}>{label}</span>
+        <span style={{ fontSize: 12.5, fontWeight: 700, color: accent || C.teal, fontVariantNumeric: "tabular-nums" }}>
+          {fmt ? fmt(value) : value}
+        </span>
+      </div>
+      <input type="range" min={min} max={max} step={step} value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        style={{ width: "100%", accentColor: accent || C.teal, cursor: "pointer" }} />
+      {hint && <div style={{ fontSize: 10.5, color: C.inkFaint, marginTop: 3, lineHeight: 1.4 }}>{hint}</div>}
+    </div>
+  );
+}
+
+function Toggle({ label, on, onChange, accent, hint }) {
+  return (
+    <div style={{ marginBottom: 11 }}>
+      <div onClick={() => onChange(!on)} style={{ display: "flex", alignItems: "center", gap: 9, cursor: "pointer" }}>
+        <div style={{
+          width: 36, height: 20, borderRadius: 11, padding: 2, transition: "all .15s",
+          background: on ? (accent || C.teal) : C.hair, flexShrink: 0,
+        }}>
+          <div style={{
+            width: 16, height: 16, borderRadius: "50%", background: "#fff",
+            transform: on ? "translateX(16px)" : "translateX(0)", transition: "transform .15s",
+          }} />
+        </div>
+        <span style={{ fontSize: 12.5, color: C.ink }}>{label}</span>
+      </div>
+      {hint && <div style={{ fontSize: 10.5, color: C.inkFaint, marginTop: 3, marginLeft: 45, lineHeight: 1.4 }}>{hint}</div>}
+    </div>
+  );
+}
+
+function Panel({ title, accent, note, children }) {
+  return (
+    <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 10, padding: 16, marginBottom: 14 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: note ? 4 : 12 }}>
+        <div style={{ width: 8, height: 8, borderRadius: 2, background: accent }} />
+        <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", color: C.ink }}>{title}</span>
+      </div>
+      {note && <div style={{ fontSize: 11, color: C.inkSoft, marginBottom: 13, lineHeight: 1.5 }}>{note}</div>}
+      {children}
+    </div>
+  );
+}
+
+function Kpi({ label, value, sub, accent, big }) {
+  return (
+    <div style={{ background: C.panel2, border: `1px solid ${C.hair}`, borderRadius: 9, padding: "13px 14px", flex: 1, minWidth: 140 }}>
+      <div style={{ fontSize: 10.5, color: C.inkSoft, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>{label}</div>
+      <div style={{ fontSize: big ? 25 : 21, fontWeight: 800, color: accent || C.ink, fontVariantNumeric: "tabular-nums", lineHeight: 1.05 }}>{value}</div>
+      {sub && <div style={{ fontSize: 10.5, color: C.inkFaint, marginTop: 3 }}>{sub}</div>}
+    </div>
+  );
+}
+
+function Tag({ kind }) {
+  const map = {
+    certain: ["#1e3a32", C.green, "CERTAIN"],
+    likely: ["#1e3340", C.blue, "LIKELY"],
+    spec: ["#3a2e1e", C.amber, "SPECULATIVE"],
+  };
+  const [bg, fg, t] = map[kind];
+  return <span style={{ background: bg, color: fg, fontSize: 9, fontWeight: 800, letterSpacing: ".06em", padding: "2px 6px", borderRadius: 4, marginLeft: 6, verticalAlign: "middle" }}>{t}</span>;
+}
+
+const fmtKg = (v) => `$${v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + "k" : Math.round(v)}/kg`;
+const fmtM = (v) => `$${v >= 1000 ? (v / 1000).toFixed(1) + "B" : Math.round(v) + "M"}`;
+const fmtMfull = (v) => (v >= 1000 ? `$${(v / 1000).toFixed(2)}B` : `$${v.toFixed(0)}M`);
+
+/* ========================================================================== */
+function App() {
+  const [s, setS] = useState({
+    // launch market
+    launchPriceNow: 3245,   // F9 dedicated effective, re-verified Aug 2026
+    launchFloor: 629,       // SpaceX INTERNAL marginal — the real floor [low-confidence est.]
+    yearsToFloor: 8,
+    // skyhook bottoms-up cost inputs (drives the $/kg build-up)
+    payloadClass: 5,        // t per catch (Phase 3 reference payload)
+    fiberPriceKg: 70,       // $/kg UHMWPE SK78-class fiber (hybrid-construction lock; market-anchored)
+    facilityCapex: 1800,    // $M to build & emplace the Rev A facility
+    facilityLifeYr: 12,     // amortization life
+    catchesPerYr: 220,      // throughput driver
+    reboostKwhPerKg: 48,    // ED reboost energy per kg thrown (35% chain eff; 59.9 MJ/kg gain)
+    elecPriceKwh: 0.12,     // $/kWh
+    rocketLegCost: 1000,    // $/kg to fly payload to the LOWER tip only (RB-001 baseline, era-gated)
+    opsAnnual: 70,          // $M/yr fixed ops, ground, G&A
+    insuranceLoad: 180,     // $/kg liability + conjunction reserve
+    // revenue segments
+    segLEO: false,          // *** THE STRESS TEST: default OFF ***
+    segGTO: true,
+    segGEO: true,
+    segCis: true,
+    segSvc: true,
+    // segment pricing multiples over LEO retail
+    gtoMult: 2.2,
+    geoMult: 3.5,
+    cisMult: 6.0,
+    // capture
+    captureShare: 0.30,
+    customerDiscount: 0.30, // price this far under incumbent to win
+    // segment share of throughput (of non-LEO mass)
+    shGTO: 0.40, shGEO: 0.30, shCis: 0.20, shSvc: 0.10,
+    // financing
+    hurdleIRR: 18,          // % the case must clear
+    insurancePriced: true,
+  });
+  const set = (k) => (v) => setS((p) => ({ ...p, [k]: v }));
+
+  /* ---- BOTTOMS-UP SKYHOOK $/kg (priority #2) ------------------------------ */
+  const cost = useMemo(() => {
+    // Tether mass from Rev A mass ratio (conservative 2-arm), per catch payload
+    const tetherMass_t = REVA.massRatio2 * s.payloadClass; // tonnes
+    const fiberCost_M = (tetherMass_t * 1000 * s.fiberPriceKg) / 1e6; // $M for the fiber alone
+    // Annual throughput
+    const annualMass_kg = s.catchesPerYr * s.payloadClass * 1000;
+    // Amortized facility (capex / life), spread over annual mass
+    const amortPerKg = (s.facilityCapex * 1e6 / s.facilityLifeYr) / annualMass_kg;
+    // Reboost electricity per kg
+    const reboostPerKg = s.reboostKwhPerKg * s.elecPriceKwh;
+    // Fixed ops spread over annual mass
+    const opsPerKg = (s.opsAnnual * 1e6) / annualMass_kg;
+    // Rocket leg to lower tip (the customer's payload still has to get up there)
+    const rocketPerKg = s.rocketLegCost;
+    // Insurance / conjunction reserve
+    const insPerKg = s.insurancePriced ? s.insuranceLoad : 0;
+    // Fiber replacement amortization: assume tether is part of facilityCapex,
+    // but model periodic re-string at a fraction. Embed simply as part of amort.
+    const total = amortPerKg + reboostPerKg + opsPerKg + rocketPerKg + insPerKg;
+    return {
+      tetherMass_t, fiberCost_M, annualMass_kg,
+      amortPerKg, reboostPerKg, opsPerKg, rocketPerKg, insPerKg, total,
+      // the rocket leg is the dominant term — flag it
+      rocketShare: rocketPerKg / total,
+    };
+  }, [s]);
+
+  /* ---- REVENUE & TIME SERIES --------------------------------------------- */
+  const model = useMemo(() => {
+    const skyhookCost = cost.total; // delivered $/kg, bottoms-up
+    const rows = [];
+    for (let i = 0; i <= HORIZON; i++) {
+      const yr = START_YEAR + i;
+      // LEO retail declines toward floor (geometric)
+      const t = Math.min(i / s.yearsToFloor, 1);
+      const leoPrice = s.launchFloor + (s.launchPriceNow - s.launchFloor) * Math.pow(1 - t, 1.6);
+
+      // segment incumbent prices
+      const gtoPrice = leoPrice * s.gtoMult;
+      const geoPrice = leoPrice * s.geoMult;
+      const cisPrice = leoPrice * s.cisMult;
+      const svcPrice = leoPrice * 4.5; // servicing/debris priced like high-energy work
+
+      // our price = incumbent * (1 - discount); margin = our price - our cost
+      const priceAt = (incumbent) => incumbent * (1 - s.customerDiscount);
+      const marginAt = (incumbent) => Math.max(0, priceAt(incumbent) - skyhookCost);
+
+      // ramp throughput: linear to maturity by year ~6, then flat
+      const ramp = Math.min((i + 0.5) / 6, 1);
+      const matureMass_t = s.catchesPerYr * s.payloadClass; // t/yr at maturity
+      const massThisYr_t = matureMass_t * ramp * s.captureShare;
+
+      // distribute non-LEO mass across active segments by share (renormalize to active)
+      const activeShares = {
+        GTO: s.segGTO ? s.shGTO : 0,
+        GEO: s.segGEO ? s.shGEO : 0,
+        Cis: s.segCis ? s.shCis : 0,
+        Svc: s.segSvc ? s.shSvc : 0,
+        LEO: s.segLEO ? 0.6 : 0, // LEO, if on, is a big but low-margin slug
+      };
+      const shareSum = Object.values(activeShares).reduce((a, b) => a + b, 0) || 1;
+
+      const segMass = {};
+      Object.keys(activeShares).forEach((k) => { segMass[k] = massThisYr_t * activeShares[k] / shareSum; });
+
+      // revenue ($M) = mass(t)*1000*price($/kg)/1e6 ; margin similarly
+      const segRev = {
+        LEO: segMass.LEO * 1000 * priceAt(leoPrice) / 1e6,
+        GTO: segMass.GTO * 1000 * priceAt(gtoPrice) / 1e6,
+        GEO: segMass.GEO * 1000 * priceAt(geoPrice) / 1e6,
+        Cis: segMass.Cis * 1000 * priceAt(cisPrice) / 1e6,
+        Svc: segMass.Svc * 1000 * priceAt(svcPrice) / 1e6,
+      };
+      const segMargin = {
+        LEO: segMass.LEO * 1000 * marginAt(leoPrice) / 1e6,
+        GTO: segMass.GTO * 1000 * marginAt(gtoPrice) / 1e6,
+        GEO: segMass.GEO * 1000 * marginAt(geoPrice) / 1e6,
+        Cis: segMass.Cis * 1000 * marginAt(cisPrice) / 1e6,
+        Svc: segMass.Svc * 1000 * marginAt(svcPrice) / 1e6,
+      };
+      const revenue = Object.values(segRev).reduce((a, b) => a + b, 0);
+      const grossMargin = Object.values(segMargin).reduce((a, b) => a + b, 0);
+      const ebit = grossMargin - s.opsAnnual; // ops already partly in $/kg; this is extra corporate
+
+      rows.push({
+        yr, leoPrice, gtoPrice, geoPrice, cisPrice,
+        ...segRev, revenue, grossMargin, ebit,
+        leoMarginPerKg: marginAt(leoPrice),
+        gtoMarginPerKg: marginAt(gtoPrice),
+        cisMarginPerKg: marginAt(cisPrice),
+      });
+    }
+
+    // mature-year snapshot (last)
+    const mature = rows[rows.length - 1];
+    const totRev = rows.reduce((a, r) => a + r.revenue, 0);
+    const totMargin = rows.reduce((a, r) => a + r.grossMargin, 0);
+    const marginPct = mature.revenue > 0 ? (mature.grossMargin / mature.revenue) * 100 : 0;
+
+    // simple cumulative cash & payback against facility capex
+    let cum = -s.facilityCapex;
+    let payback = null;
+    rows.forEach((r) => {
+      cum += r.ebit;
+      r.cum = cum;
+      if (payback === null && cum >= 0) payback = r.yr;
+    });
+
+    // crude IRR proxy: mature EBIT / capex (annual return on build)
+    const returnOnBuild = (mature.ebit / s.facilityCapex) * 100;
+
+    // LEO margin at the FLOOR — the headline number for whether LEO is dead
+    const leoMarginAtFloor = Math.max(0, s.launchFloor * (1 - s.customerDiscount) - skyhookCost);
+    const cisMarginAtFloor = Math.max(0, s.launchFloor * s.cisMult * (1 - s.customerDiscount) - skyhookCost);
+
+    return {
+      rows, mature, totRev, totMargin, marginPct, payback, returnOnBuild,
+      leoMarginAtFloor, cisMarginAtFloor, skyhookCost,
+    };
+  }, [s, cost]);
+
+  /* ---- VERDICT LOGIC ------------------------------------------------------ */
+  const verdict = useMemo(() => {
+    const clears = model.returnOnBuild >= s.hurdleIRR && model.payback && model.payback <= START_YEAR + 12;
+    const leoDead = model.leoMarginAtFloor <= 0;
+    const survivesNoLeo = !s.segLEO && model.mature.grossMargin > 0 && model.returnOnBuild >= s.hurdleIRR;
+    return { clears, leoDead, survivesNoLeo };
+  }, [model, s]);
+
+  /* ---- presets (re-based 22 Aug 2026 per RB-001) ---------------------------
+     Conservative = adverse-but-coherent: launch falls to $1,000 floor while
+     our rocket leg stays at $3,000 (thin leg market, correlation partially
+     fails) — this is the Rule-4 base case. Baseline keeps the $629 internal-
+     marginal floor argument with the $1,000 mature leg. Optimistic is the
+     correlated cheap-launch world: floor $250, leg $400. ------------------- */
+  const applyPreset = (p) => {
+    if (p === "conservative") setS((x) => ({ ...x, launchPriceNow: 3245, launchFloor: 1000, yearsToFloor: 6, fiberPriceKg: 100, facilityCapex: 2400, catchesPerYr: 150, rocketLegCost: 3000, reboostKwhPerKg: 83, insuranceLoad: 180, customerDiscount: 0.35, captureShare: 0.20, segLEO: false }));
+    if (p === "baseline") setS((x) => ({ ...x, launchPriceNow: 3245, launchFloor: 629, yearsToFloor: 8, fiberPriceKg: 70, facilityCapex: 1800, catchesPerYr: 220, rocketLegCost: 1000, reboostKwhPerKg: 48, insuranceLoad: 180, customerDiscount: 0.30, captureShare: 0.30, segLEO: false }));
+    if (p === "optimistic") setS((x) => ({ ...x, launchPriceNow: 3245, launchFloor: 250, yearsToFloor: 10, fiberPriceKg: 50, facilityCapex: 1400, catchesPerYr: 320, rocketLegCost: 400, reboostKwhPerKg: 33, insuranceLoad: 120, customerDiscount: 0.25, captureShare: 0.45, segLEO: false }));
+  };
+
+  /* ---- segment revenue bars (mature year) -------------------------------- */
+  const segBars = [
+    { name: "LEO", v: model.mature.LEO, on: s.segLEO, color: C.rust },
+    { name: "GTO", v: model.mature.GTO, on: s.segGTO, color: C.teal },
+    { name: "GEO", v: model.mature.GEO, on: s.segGEO, color: C.blue },
+    { name: "Cislunar", v: model.mature.Cis, on: s.segCis, color: C.violet },
+    { name: "Servicing", v: model.mature.Svc, on: s.segSvc, color: C.amber },
+  ];
+
+  /* ---- cost waterfall ----------------------------------------------------- */
+  const costBars = [
+    { name: "Rocket leg\n(to lower tip)", v: cost.rocketPerKg, color: C.rust, note: "Customer payload still flies to ~100 km" },
+    { name: "Insurance /\nconjunction", v: cost.insPerKg, color: C.amber, note: "OST liability + swept-volume reserve" },
+    { name: "Facility\namortization", v: cost.amortPerKg, color: C.blue, note: "Capex ÷ life ÷ annual mass" },
+    { name: "Fixed ops\n& G&A", v: cost.opsPerKg, color: C.violet, note: "Mission ops, ground segment" },
+    { name: "Reboost\nelectricity", v: cost.reboostPerKg, color: C.teal, note: "Electrodynamic momentum restore" },
+  ].filter((b) => b.v > 0);
+
+  return (
+    <div style={{ background: C.bg, minHeight: "100vh", color: C.ink, fontFamily: "'Inter',system-ui,sans-serif", padding: "0 0 60px" }}>
+      {/* header */}
+      <div style={{ borderBottom: `1px solid ${C.hair}`, padding: "22px 26px 18px", background: "linear-gradient(180deg,#13161c,#0f1115)" }}>
+        <div style={{ maxWidth: 1280, margin: "0 auto" }}>
+          <div style={{ fontSize: 11, color: C.teal, letterSpacing: ".18em", fontWeight: 700, textTransform: "uppercase" }}>Phase-3 growth option · 3.5 km/s · Internal Analysis · updated 25 Aug 2026</div>
+          <div style={{ fontSize: 27, fontWeight: 800, marginTop: 5, letterSpacing: "-.01em" }}>The No-LEO Stress Test</div>
+          <div style={{ fontSize: 13.5, color: C.inkSoft, marginTop: 6, maxWidth: 880, lineHeight: 1.55 }}>
+            Does the skyhook investment case clear the bar with the LEO segment <b style={{ color: C.rust }}>disabled entirely</b>?
+            And what is the hook's own delivered $/kg, built <b style={{ color: C.teal }}>bottoms-up</b> from the 3.5 km/s growth-option
+            kinematics rather than assumed? These were the program's two weakest inputs. This tool answers both, live,
+            on conservative numbers — now with market anchors under fiber and rocket-leg costs (RN-001).
+          </div>
+          <div style={{ marginTop: 12, background: "#2a1e10", border: `1px solid ${C.amber}`, borderRadius: 8, padding: "10px 14px", fontSize: 12, color: C.inkSoft, lineHeight: 1.5, maxWidth: 880 }}>
+            <b style={{ color: C.amber }}>Design note:</b> this tool models the <b>3.5 km/s Phase-3 growth option</b> — the escape-capable machine where the high-energy / cislunar thesis lives. The <b>near-term Rev A reference is 2.5 km/s</b> (~41× tether, LEO→GTO work, no direct escape; delivered ladder $6,196 / $2,260 / $979 per kg). The cislunar margins below are the growth-option upside, not the near-term reference.
+          </div>
+        </div>
+      </div>
+
+      <div style={{ maxWidth: 1280, margin: "0 auto", padding: "20px 26px 0" }}>
+        {/* preset row + verdict */}
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 18 }}>
+          <span style={{ fontSize: 11.5, color: C.inkSoft, fontWeight: 600 }}>SCENARIO:</span>
+          {["conservative", "baseline", "optimistic"].map((p) => (
+            <button key={p} onClick={() => applyPreset(p)} style={{
+              fontSize: 12, fontWeight: 600, padding: "7px 14px", borderRadius: 7, cursor: "pointer",
+              background: "transparent", color: C.ink, border: `1px solid ${C.hair}`, textTransform: "capitalize",
+            }}>{p}</button>
+          ))}
+          <div style={{ flex: 1 }} />
+          <div style={{
+            padding: "8px 16px", borderRadius: 8, fontWeight: 700, fontSize: 13,
+            background: verdict.survivesNoLeo ? "#15331f" : "#3a1c1c",
+            color: verdict.survivesNoLeo ? C.green : C.red,
+            border: `1px solid ${verdict.survivesNoLeo ? "#2c5a3a" : "#5a2c2c"}`,
+          }}>
+            {s.segLEO
+              ? "⚠ LEO is ON — turn it off to run the actual stress test"
+              : verdict.survivesNoLeo
+                ? "✓ CASE SURVIVES WITHOUT LEO"
+                : "✗ CASE FAILS WITHOUT LEO"}
+          </div>
+        </div>
+
+        {/* KPI strip */}
+        <div style={{ display: "flex", gap: 11, flexWrap: "wrap", marginBottom: 22 }}>
+          <Kpi label="Bottoms-up cost" value={fmtKg(model.skyhookCost)} sub="hook's delivered $/kg" accent={C.teal} big />
+          <Kpi label="Mature revenue" value={fmtMfull(model.mature.revenue)} sub={`year ${model.mature.yr}`} accent={C.ink} />
+          <Kpi label="Gross margin" value={`${model.marginPct.toFixed(0)}%`} sub={fmtMfull(model.mature.grossMargin) + " /yr"} accent={model.marginPct > 30 ? C.green : C.amber} />
+          <Kpi label="Return on build" value={`${model.returnOnBuild.toFixed(0)}%`} sub={`hurdle ${s.hurdleIRR}%`} accent={model.returnOnBuild >= s.hurdleIRR ? C.green : C.red} />
+          <Kpi label="Payback" value={model.payback ? `${model.payback}` : "never"} sub={model.payback ? `${model.payback - START_YEAR} yrs` : "in horizon"} accent={model.payback && model.payback <= 2038 ? C.green : C.red} />
+        </div>
+
+        {/* MAIN GRID */}
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.55fr) minmax(0,1fr)", gap: 20 }}>
+          {/* LEFT: charts */}
+          <div>
+            {/* The headline chart: margin per kg by segment, as LEO price falls */}
+            <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 10, padding: "16px 16px 8px", marginBottom: 16 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 2 }}>
+                Margin per kg by destination, as launch price falls to the floor
+              </div>
+              <div style={{ fontSize: 11, color: C.inkSoft, marginBottom: 12, lineHeight: 1.5 }}>
+                The whole thesis in one chart. LEO margin (rust) collapses toward zero as the rocket floor approaches the hook's own cost.
+                High-energy lanes (teal/violet) stay profitable because <b>nobody can make Δv cheap with propellant</b> — that gap is structural.
+              </div>
+              <ResponsiveContainer width="100%" height={250}>
+                <ComposedChart data={model.rows} margin={{ top: 6, right: 12, left: 4, bottom: 4 }}>
+                  <CartesianGrid stroke={C.hair} strokeDasharray="2 4" vertical={false} />
+                  <XAxis dataKey="yr" stroke={C.inkFaint} fontSize={10.5} tickLine={false} />
+                  <YAxis stroke={C.inkFaint} fontSize={10.5} tickLine={false} tickFormatter={(v) => `$${(v / 1000).toFixed(1)}k`} label={{ value: "$/kg margin", angle: -90, position: "insideLeft", fill: C.inkFaint, fontSize: 10, dy: 30 }} />
+                  <Tooltip contentStyle={{ background: C.panel2, border: `1px solid ${C.hair}`, borderRadius: 8, fontSize: 11.5 }} formatter={(v) => `$${Math.round(v)}/kg`} />
+                  <ReferenceLine y={0} stroke={C.red} strokeDasharray="3 3" />
+                  <Line type="monotone" dataKey="cisMarginPerKg" name="Cislunar" stroke={C.violet} strokeWidth={2.4} dot={false} />
+                  <Line type="monotone" dataKey="gtoMarginPerKg" name="GTO" stroke={C.teal} strokeWidth={2.4} dot={false} />
+                  <Line type="monotone" dataKey="leoMarginPerKg" name="LEO" stroke={C.rust} strokeWidth={2.4} dot={false} strokeDasharray={s.segLEO ? "0" : "5 4"} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Revenue stack over time */}
+            <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 10, padding: "16px 16px 8px", marginBottom: 16 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 12 }}>Revenue build by segment ($M/yr)</div>
+              <ResponsiveContainer width="100%" height={210}>
+                <AreaChart data={model.rows} margin={{ top: 6, right: 12, left: 4, bottom: 4 }}>
+                  <CartesianGrid stroke={C.hair} strokeDasharray="2 4" vertical={false} />
+                  <XAxis dataKey="yr" stroke={C.inkFaint} fontSize={10.5} tickLine={false} />
+                  <YAxis stroke={C.inkFaint} fontSize={10.5} tickLine={false} tickFormatter={(v) => `$${v}M`} />
+                  <Tooltip contentStyle={{ background: C.panel2, border: `1px solid ${C.hair}`, borderRadius: 8, fontSize: 11.5 }} formatter={(v) => `$${Math.round(v)}M`} />
+                  {s.segLEO && <Area type="monotone" dataKey="LEO" stackId="1" stroke={C.rust} fill={C.rust} fillOpacity={0.35} />}
+                  {s.segGTO && <Area type="monotone" dataKey="GTO" stackId="1" stroke={C.teal} fill={C.teal} fillOpacity={0.4} />}
+                  {s.segGEO && <Area type="monotone" dataKey="GEO" stackId="1" stroke={C.blue} fill={C.blue} fillOpacity={0.4} />}
+                  {s.segCis && <Area type="monotone" dataKey="Cis" stackId="1" stroke={C.violet} fill={C.violet} fillOpacity={0.4} />}
+                  {s.segSvc && <Area type="monotone" dataKey="Svc" stackId="1" stroke={C.amber} fill={C.amber} fillOpacity={0.4} />}
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* Bottoms-up cost waterfall */}
+            <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 10, padding: "16px 16px 8px" }}>
+              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 2 }}>
+                Bottoms-up delivered cost = <span style={{ color: C.teal }}>{fmtKg(model.skyhookCost)}</span>
+              </div>
+              <div style={{ fontSize: 11, color: C.inkSoft, marginBottom: 12, lineHeight: 1.5 }}>
+                Built for the 3.5 km/s growth option: tether mass {Math.round(cost.tetherMass_t).toLocaleString()} t (×{REVA.massRatio2} payload, UHMWPE-bulk hybrid SF 2.5; the 2.5 km/s reference is ~41×),
+                {" "}{s.catchesPerYr} catches/yr × {s.payloadClass} t. <b style={{ color: C.rust }}>The rocket leg to the lower tip is {Math.round(cost.rocketShare * 100)}% of cost</b> — the single biggest term, and it falls as launch gets cheaper (the RB-001 §3 correlation hedge).
+              </div>
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={costBars} margin={{ top: 6, right: 12, left: 4, bottom: 24 }}>
+                  <CartesianGrid stroke={C.hair} strokeDasharray="2 4" vertical={false} />
+                  <XAxis dataKey="name" stroke={C.inkFaint} fontSize={9} tickLine={false} interval={0} />
+                  <YAxis stroke={C.inkFaint} fontSize={10.5} tickLine={false} tickFormatter={(v) => `$${v}`} />
+                  <Tooltip contentStyle={{ background: C.panel2, border: `1px solid ${C.hair}`, borderRadius: 8, fontSize: 11.5 }} formatter={(v, n, p) => [`$${Math.round(v)}/kg — ${p.payload.note}`, ""]} />
+                  <Bar dataKey="v" radius={[4, 4, 0, 0]}>
+                    {costBars.map((b, i) => <Cell key={i} fill={b.color} />)}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          {/* RIGHT: controls */}
+          <div>
+            <Panel title="The stress test" accent={C.rust} note="Toggle LEO off (default). If the case only works with LEO on, the program rests on an arbitrage that cheap reusable launch is actively erasing.">
+              <Toggle label="LEO deployment revenue" on={s.segLEO} onChange={set("segLEO")} accent={C.rust} hint="Default OFF. This is the segment under attack from falling $/kg." />
+              <div style={{ height: 1, background: C.hair, margin: "10px 0 12px" }} />
+              <Toggle label="GTO Δv substitution" on={s.segGTO} onChange={set("segGTO")} accent={C.teal} />
+              <Toggle label="GEO Δv substitution" on={s.segGEO} onChange={set("segGEO")} accent={C.blue} />
+              <Toggle label="Cislunar injection" on={s.segCis} onChange={set("segCis")} accent={C.violet} />
+              <Toggle label="Debris removal / servicing" on={s.segSvc} onChange={set("segSvc")} accent={C.amber} />
+            </Panel>
+
+            <Panel title="Bottoms-up cost inputs" accent={C.teal} note="Priority #2: derive the hook's $/kg from design, not assumption. Rocket leg dominates; fiber now has market anchors (RN-001) but still no vendor quote.">
+              <Slider label="Payload per catch" value={s.payloadClass} min={1} max={15} step={0.5} onChange={set("payloadClass")} fmt={(v) => `${v} t`} accent={C.teal} />
+              <Slider label="Delivered fiber price" value={s.fiberPriceKg} min={30} max={800} step={10} onChange={set("fiberPriceKg")} fmt={fmtKg} accent={C.amber} hint="Hybrid construction: UHMWPE SK78-class $100/$70/$50 (cons/base/opt, market-anchored). Zylon hot-section only ~5–20 t. Finished-tether multiplier 1.5–4× over fiber applies inside capex. Convert to vendor quote — still the open action." />
+              <Slider label="Facility capex" value={s.facilityCapex} min={600} max={4000} step={50} onChange={set("facilityCapex")} fmt={(v) => `$${(v / 1000).toFixed(1)}B`} accent={C.blue} />
+              <Slider label="Catches per year" value={s.catchesPerYr} min={50} max={500} step={10} onChange={set("catchesPerYr")} fmt={(v) => `${v}/yr`} accent={C.teal} hint="Cadence is a power claim: 220×5 t/yr at 48 kWh/kg ≈ 4 MW continuous reboost before down-mass credits." />
+              <Slider label="Rocket leg to lower tip" value={s.rocketLegCost} min={300} max={3500} step={20} onChange={set("rocketLegCost")} fmt={fmtKg} accent={C.rust} hint="Era-gated (RB-001 §3): today purchasable ≈ $13.6k/kg (sole current provider, grade A); mature ladder $3,000/$1,000/$400. The $1,000 baseline is gated on a flying reusable ~4 km/s vehicle with ≥1 t payload." />
+              <Slider label="Reboost energy" value={s.reboostKwhPerKg} min={10} max={100} step={1} onChange={set("reboostKwhPerKg")} fmt={(v) => `${v} kWh/kg`} accent={C.teal} hint="59.9 MJ/kg payload energy gain (catch@100 km → escape-class release). 83/48/33 kWh/kg at 20/35/50% chain efficiency." />
+            </Panel>
+
+            <Panel title="Launch market" accent={C.amber} note="Re-verified Aug 2026: F9 dedicated ≈ $3,245/kg, rideshare $7,000/kg (unchanged since Feb). The floor that matters is SpaceX's INTERNAL marginal (~$629/kg, low-confidence est.), not retail. Starship: 13 flights, no commercial pricing; realistic commercial $500–1,000/kg.">
+              <Slider label="LEO price today" value={s.launchPriceNow} min={1000} max={6000} step={50} onChange={set("launchPriceNow")} fmt={fmtKg} accent={C.amber} hint="F9 effective ≈ $3,245/kg · rideshare ≈ $7k/kg" />
+              <Slider label="Launch floor (asymptote)" value={s.launchFloor} min={100} max={3000} step={10} onChange={set("launchFloor")} fmt={fmtKg} accent={C.rust} hint="Starship aspiration ≈ $100/kg · realistic commercial $500–1,000/kg · internal F9 ≈ $629/kg. You compete against THIS." />
+              <Slider label="Years to floor" value={s.yearsToFloor} min={3} max={15} step={1} onChange={set("yearsToFloor")} fmt={(v) => `${v} yr`} accent={C.amber} />
+            </Panel>
+
+            <Panel title="Pricing & capture" accent={C.blue}>
+              <Slider label="GTO price multiple" value={s.gtoMult} min={1.5} max={4} step={0.1} onChange={set("gtoMult")} fmt={(v) => `${v.toFixed(1)}×`} accent={C.teal} />
+              <Slider label="Cislunar price multiple" value={s.cisMult} min={3} max={12} step={0.5} onChange={set("cisMult")} fmt={(v) => `${v.toFixed(1)}×`} accent={C.violet} />
+              <Slider label="Capture share" value={s.captureShare} min={0.05} max={0.8} step={0.05} onChange={set("captureShare")} fmt={(v) => `${Math.round(v * 100)}%`} accent={C.blue} />
+              <Slider label="Discount vs incumbent" value={s.customerDiscount} min={0.1} max={0.5} step={0.05} onChange={set("customerDiscount")} fmt={(v) => `${Math.round(v * 100)}% off`} accent={C.rust} hint="How far under the rocket price you sell to win the customer." />
+              <Slider label="Hurdle return on build" value={s.hurdleIRR} min={8} max={35} step={1} onChange={set("hurdleIRR")} fmt={(v) => `${v}%`} accent={C.green} />
+              <Toggle label="Price in liability + conjunction reserve" on={s.insurancePriced} onChange={set("insurancePriced")} accent={C.amber} hint="OST Art. VII strict liability. A multi-km swept volume is a fault magnet." />
+            </Panel>
+          </div>
+        </div>
+
+        {/* SEGMENT BARS + FLOOR TEST */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginTop: 6 }}>
+          <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 10, padding: "16px 16px 8px" }}>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 12 }}>Mature-year revenue by segment ($M)</div>
+            <ResponsiveContainer width="100%" height={190}>
+              <BarChart data={segBars.filter((b) => b.on)} margin={{ top: 6, right: 12, left: 4, bottom: 4 }}>
+                <CartesianGrid stroke={C.hair} strokeDasharray="2 4" vertical={false} />
+                <XAxis dataKey="name" stroke={C.inkFaint} fontSize={10.5} tickLine={false} />
+                <YAxis stroke={C.inkFaint} fontSize={10.5} tickLine={false} tickFormatter={(v) => `$${v}M`} />
+                <Tooltip contentStyle={{ background: C.panel2, border: `1px solid ${C.hair}`, borderRadius: 8, fontSize: 11.5 }} formatter={(v) => `$${Math.round(v)}M`} />
+                <Bar dataKey="v" radius={[4, 4, 0, 0]}>
+                  {segBars.filter((b) => b.on).map((b, i) => <Cell key={i} fill={b.color} />)}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 10, padding: 18 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 12 }}>The floor test — margin/kg when launch bottoms out</div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <FloorRow label="LEO at floor" value={model.leoMarginAtFloor} dead={model.leoMarginAtFloor <= 0} />
+              <FloorRow label="Cislunar at floor" value={model.cisMarginAtFloor} dead={model.cisMarginAtFloor <= 0} />
+              <div style={{ fontSize: 11.5, color: C.inkSoft, lineHeight: 1.55, marginTop: 4, borderTop: `1px solid ${C.hair}`, paddingTop: 12 }}>
+                {model.leoMarginAtFloor <= 0
+                  ? <>At the launch floor, <b style={{ color: C.rust }}>LEO margin is zero or negative</b> — confirming the program's core thesis. The hook cannot win a $/kg-to-LEO race against mature reusables. <b style={{ color: C.teal }}>Cislunar still earns {fmtKg(model.cisMarginAtFloor)}</b> because propellant-based Δv stays expensive forever.</>
+                  : <>At this floor, LEO still shows positive margin of {fmtKg(model.leoMarginAtFloor)} — but this depends on the floor not reaching Starship's target. <b>Drag the floor to ~$250/kg</b> to see LEO die.</>}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* THE WRITTEN VERDICT — advisor mode */}
+        <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 10, padding: "22px 24px", marginTop: 22 }}>
+          <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 14, letterSpacing: ".02em" }}>THE READ</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 22 }}>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: C.teal, marginBottom: 7 }}>What this proves <Tag kind="likely" /></div>
+              <p style={{ fontSize: 12.5, color: C.inkSoft, lineHeight: 1.65, margin: 0 }}>
+                On the settings shown with LEO off, the case {verdict.survivesNoLeo ? "clears" : "misses"} the {s.hurdleIRR}% bar
+                ({model.returnOnBuild.toFixed(0)}% return on build, payback {model.payback || "beyond horizon"}).
+                The durable margin lives in high-energy lanes — GTO, cislunar — where a rotovator substitutes for a whole upper stage
+                and its propellant. That gap is set by the rocket equation, not by SpaceX's price sheet, so it survives cheap LEO.
+                The new hedge (RB-001 §3): the dominant cost term is correlated with the launch market, so the cheap-launch downside
+                also cheapens the hook.
+              </p>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: C.rust, marginBottom: 7 }}>The strongest counterargument <Tag kind="spec" /></div>
+              <p style={{ fontSize: 12.5, color: C.inkSoft, lineHeight: 1.65, margin: 0 }}>
+                The bottoms-up cost is dominated by the <b>rocket leg to the lower tip</b> ({Math.round(cost.rocketShare * 100)}%), and the only
+                purchasable price for that flight regime today is <b>~$13.6k/kg</b> (sole current provider, expendable). The mature ladder rests on the
+                F9-booster analogy, not a flying vehicle — and if the correlation hedge fails (a vertically-integrated competitor won't sell
+                us the leg at its cost), even cislunar margin thins. The model also assumes you can <i>capture</i> {Math.round(s.captureShare * 100)}% of a
+                market that doesn't yet have a buyer conditioned to plan around a catch window.
+              </p>
+            </div>
+          </div>
+          <div style={{ borderTop: `1px solid ${C.hair}`, marginTop: 18, paddingTop: 16 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: C.amber, marginBottom: 7 }}>Do next</div>
+            <ol style={{ fontSize: 12.5, color: C.inkSoft, lineHeight: 1.7, margin: 0, paddingLeft: 18 }}>
+              <li>Convert the fiber estimate to a <b>real quote</b> from the two candidate fiber suppliers — RN-001 has the doors; the estimate is market-anchored but unquoted.</li>
+              <li>Open a <b>rocket-leg partnership conversation</b> with candidate suborbital providers — the largest cost term, the one most coupled to the launch market, and the correlation hedge only works if someone will sell us the leg near cost.</li>
+              <li>Pin the <b>capture-share</b> assumption to a named anchor customer in GTO/cislunar — without one buyer planning around the catch window, the revenue ramp is conjecture.</li>
+            </ol>
+          </div>
+        </div>
+
+        <div style={{ fontSize: 10.5, color: C.inkFaint, marginTop: 18, lineHeight: 1.6, borderTop: `1px solid ${C.hair}`, paddingTop: 14 }}>
+          <b>Confidence:</b> Physics chain (3.5 km/s growth option; reference is 2.5 km/s) <Tag kind="certain" /> validated against the Moravec closed form and HASTOL primaries (VM-002).
+          Launch anchors <Tag kind="certain" /> re-verified Aug 2026. Fiber & rocket-leg ladders <Tag kind="likely" /> market-anchored (RN-001) but unquoted.
+          Segment multiples, capture share, facility capex — <Tag kind="spec" /> model assumptions awaiting vendor and customer data, per Rule 2.
+          Build the financial base case only on the conservative preset (Rule 4). This tool replaces a guessed $/kg with a structured one;
+          it does not replace a quote.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FloorRow({ label, value, dead }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", background: C.panel2, borderRadius: 8, padding: "11px 14px", border: `1px solid ${dead ? "#5a2c2c" : "#2c5a3a"}` }}>
+      <span style={{ fontSize: 12.5, color: C.ink }}>{label}</span>
+      <span style={{ fontSize: 17, fontWeight: 800, color: dead ? C.red : C.green, fontVariantNumeric: "tabular-nums" }}>
+        {dead ? `−$${Math.abs(Math.round(value))}` : `+$${Math.round(value)}`}/kg
+      </span>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body></html>

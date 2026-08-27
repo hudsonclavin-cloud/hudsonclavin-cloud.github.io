@@ -1,0 +1,510 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SKYHOOK — Economic & Political Simulator</title>
+<style>html,body{margin:0;background:#0f1115}#root{min-height:100vh}
+  #boot{color:#9aa0ab;font-family:system-ui;padding:40px;text-align:center}</style>
+</head><body>
+<div id="root"><div id="boot">Loading simulator…</div></div>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/prop-types@15/prop-types.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-is@18/umd/react-is.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<script type="text/babel" data-presets="react">
+const { useState, useMemo, useEffect, useRef } = React;
+const { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer } = Recharts;
+/* ------------------------------------------------------------------ *
+ *  ROTOVATOR / SKYHOOK — STRATEGIC & ECONOMIC LEDGER
+ *  Internal strategy tool. Full-constellation TAM horizon.
+ *  Headline thesis: the LEO $/kg advantage collapses as launch costs
+ *  fall; durable value lives in high-energy (GTO/GEO) and cislunar Δv,
+ *  where the hook substitutes for an upper stage at ~flat cost.
+ *
+ *  RECONCILED TO CANON 2026-08-22 (RB-001 / RN-001): defaults now use
+ *  F9 dedicated ≈ $3,245/kg, floor ladder $200/$1,000/$3,000, and the
+ *  Rev A reference (2.5 km/s) delivered-cost ladder $979/$2,260/$6,196 per kg
+ *  (incl. insurance). Presets pair launch floor with a CORRELATED
+ *  skyhook cost per RB-001 §3 — the rocket leg (60–85% of our cost)
+ *  is the same industrial capability as cheap launch, so our cost
+ *  floor tracks the competition's price floor. Closes manifest
+ *  reconciliation flag #1 (19 Jun 2026).
+ * ------------------------------------------------------------------ */
+
+const C = {
+  paper: "#E9E7DD",
+  panel: "#F3F1E8",
+  ink: "#1C2A33",
+  inkSoft: "#5A6770",
+  hair: "#C9C5B6",
+  teal: "#117A75",     // skyhook / value / floor
+  tealDeep: "#0B5450",
+  rust: "#B5482A",     // launch competition / cost / risk
+  amber: "#C8881C",    // caution
+  good: "#2F7D4F",
+};
+
+const SEG_WEIGHT = { leo: 0.60, geo: 0.22, cis: 0.12, svc: 0.06 };
+const GLOBAL_MARKET_MATURITY = 70e9; // ~$70B early-2030s launch-services TAM midpoint
+const START_YEAR = 2026;
+const N_YEARS = 15;
+
+function fmtMoney(x) {
+  if (!isFinite(x)) return "—";
+  if (x >= 1e9) return `$${(x / 1e9).toFixed(x / 1e9 >= 10 ? 0 : 1)}B`;
+  if (x >= 1e6) return `$${Math.round(x / 1e6)}M`;
+  if (x >= 1e3) return `$${(x / 1e3).toFixed(1)}k`;
+  return `$${Math.round(x)}`;
+}
+const fmtKg = (x) => `$${Math.round(x).toLocaleString()}/kg`;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function compute(s) {
+  // Launch-price decay curve to LEO ($/kg), retail-equivalent
+  const k = Math.log(10) / s.yearsToFloor; // ~within 10% of floor at yearsToFloor
+  const priceAt = (t) => s.launchFloor + (s.launchPriceNow - s.launchFloor) * Math.exp(-k * t);
+
+  const skyDelivered = s.skyhookCost + (s.insurancePriced ? s.insuranceLoad : 0);
+
+  // Chart data + LEO break-even (year launch price falls to skyhook delivered cost)
+  const data = [];
+  let breakEvenYear = null;
+  for (let t = 0; t < N_YEARS; t++) {
+    const launch = priceAt(t);
+    const year = START_YEAR + t;
+    data.push({
+      year,
+      sky: Math.round(skyDelivered),
+      delta: Math.max(0, Math.round(launch - skyDelivered)),
+      launch: Math.round(launch),
+    });
+    if (breakEvenYear === null && launch <= skyDelivered) breakEvenYear = year;
+  }
+  const maturityYear = START_YEAR + Math.round(s.yearsToFloor);
+
+  // At maturity, conservatism ladder: compete against the launch FLOOR (cheapest launch)
+  const segs = [
+    { id: "leo", on: s.segLEO, label: "LEO deploy", custPrice: s.launchFloor },
+    { id: "geo", on: s.segGEO, label: "GTO / GEO", custPrice: s.launchFloor * s.geoMult },
+    { id: "cis", on: s.segCis, label: "Cislunar inject", custPrice: s.launchFloor * s.cislunarMult },
+    { id: "svc", on: s.segSvc, label: "Debris / servicing", custPrice: Math.max(s.launchFloor * 4, 1500) },
+  ].filter((x) => x.on);
+
+  const wsum = segs.reduce((a, x) => a + SEG_WEIGHT[x.id], 0) || 1;
+
+  // Posture: US-anchor (ITAR) loses non-allied bloc but gains liability home + defense anchor
+  const addressable = s.posture === "us" ? 0.62 : 1.0;
+
+  let revenue = 0, margin = 0;
+  const segOut = segs.map((x) => {
+    const charged = x.custPrice * (1 - s.customerDiscount);
+    const viable = charged > skyDelivered;
+    const tonnes = s.throughput * (SEG_WEIGHT[x.id] / wsum);
+    const kg = tonnes * 1000;
+    const rev = viable ? kg * charged * s.captureShare * addressable : 0;
+    const mar = viable ? kg * (charged - skyDelivered) * s.captureShare * addressable : 0;
+    revenue += rev; margin += mar;
+    return { ...x, charged, viable, tonnes, rev, mar };
+  });
+
+  const shareOfMarket = revenue / GLOBAL_MARKET_MATURITY;
+
+  // Political viability composite (0–100), heuristic
+  let pol = 62;
+  pol += s.posture === "us" ? 12 + 15 : -8;           // anchor + dual-use mitigation vs open friction
+  pol -= s.conjunctionProb * 45;                       // 1 incident/yr expected ≈ −45
+  pol += s.insurancePriced ? 6 : -10;                  // insurable & realistic vs uninsured tail
+  pol = clamp(pol, 0, 100);
+
+  // Phase-2 financing odds (0–100)
+  let p2 = s.phase2Base;
+  p2 += Math.min(25, (margin / 1e9) * 5);              // $1B margin → +5, cap +25
+  p2 += s.posture === "us" ? 8 : 4;                    // gov backstop vs broader equity
+  p2 -= s.conjunctionProb * 20;
+  p2 += s.insurancePriced ? 5 : -8;
+  p2 = clamp(p2, 0, 100);
+
+  // Adaptive verdict
+  const leo = segOut.find((x) => x.id === "leo");
+  const highEnergyAlive = segOut.some((x) => (x.id === "geo" || x.id === "cis") && x.viable);
+  let verdict;
+  if (segOut.length === 0) verdict = "Select at least one revenue segment to model the case.";
+  else if (leo && !leo.viable && highEnergyAlive)
+    verdict = "LEO is dead at floor pricing — the case rests entirely on high-energy Δv. This is the honest, defensible thesis.";
+  else if (segOut.every((x) => !x.viable))
+    verdict = "Underwater across every active segment at floor pricing. Skyhook cost must fall or the launch floor must hold higher.";
+  else if (leo && leo.viable && highEnergyAlive)
+    verdict = "Broadly viable — but pressure-test the launch-floor assumption; the LEO leg is the first to vanish if launch keeps falling.";
+  else verdict = "Mixed: some segments hold, others underwater. Lean the base case on whatever stays above the line.";
+
+  let polRead;
+  if (pol >= 70) polRead = "Politically defensible under current posture.";
+  else if (pol >= 45) polRead = "Politically fragile — one incident or financing stumble flips it.";
+  else polRead = "Politically untenable as configured.";
+
+  return { data, breakEvenYear, maturityYear, segOut, revenue, margin, shareOfMarket, skyDelivered, addressable, pol, p2, verdict, polRead };
+}
+
+function Tag({ kind }) {
+  const m = {
+    Certain: C.good, Likely: C.teal, Speculative: C.amber,
+  };
+  return (
+    <span style={{
+      fontFamily: "'IBM Plex Mono', monospace", fontSize: 10, letterSpacing: ".04em",
+      color: m[kind], border: `1px solid ${m[kind]}`, borderRadius: 3, padding: "1px 5px",
+      textTransform: "uppercase", whiteSpace: "nowrap",
+    }}>{kind}</span>
+  );
+}
+
+function Slider({ label, value, min, max, step, onChange, fmt, hint }) {
+  return (
+    <label style={{ display: "block", marginBottom: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
+        <span style={{ fontSize: 13, color: C.ink, fontWeight: 600 }}>{label}</span>
+        <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: C.tealDeep }}>
+          {fmt ? fmt(value) : value}
+        </span>
+      </div>
+      <input type="range" min={min} max={max} step={step} value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))} className="sk-range" />
+      {hint && <div style={{ fontSize: 11, color: C.inkSoft, marginTop: 3 }}>{hint}</div>}
+    </label>
+  );
+}
+
+function Toggle({ label, on, onChange, accent = C.teal }) {
+  return (
+    <button onClick={() => onChange(!on)} style={{
+      display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left",
+      background: on ? `${accent}15` : "transparent", border: `1px solid ${on ? accent : C.hair}`,
+      borderRadius: 6, padding: "9px 11px", cursor: "pointer", marginBottom: 8,
+    }}>
+      <span style={{
+        width: 16, height: 16, borderRadius: 4, flexShrink: 0,
+        background: on ? accent : "transparent", border: `1.5px solid ${on ? accent : C.inkSoft}`,
+        display: "flex", alignItems: "center", justifyContent: "center", color: C.panel, fontSize: 11, fontWeight: 800,
+      }}>{on ? "✓" : ""}</span>
+      <span style={{ fontSize: 13, color: C.ink, fontWeight: 600 }}>{label}</span>
+    </button>
+  );
+}
+
+function Kpi({ label, value, sub, tag, bar, barColor }) {
+  return (
+    <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 8, padding: "12px 13px" }}>
+      <div style={{ fontSize: 10.5, color: C.inkSoft, textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 6, display: "flex", justifyContent: "space-between", gap: 6 }}>
+        <span>{label}</span>{tag && <Tag kind={tag} />}
+      </div>
+      <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 26, fontWeight: 700, color: C.ink, lineHeight: 1 }}>{value}</div>
+      {sub && <div style={{ fontSize: 11.5, color: C.inkSoft, marginTop: 4 }}>{sub}</div>}
+      {bar != null && (
+        <div style={{ height: 5, background: C.hair, borderRadius: 3, marginTop: 8, overflow: "hidden" }}>
+          <div style={{ width: `${clamp(bar, 0, 100)}%`, height: "100%", background: barColor, borderRadius: 3 }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* Presets pair the launch floor with a CORRELATED skyhook cost (RB-001 §3):
+   the rocket leg is the same industrial capability as cheap launch.
+   "Conservative" = launch crashes fastest (worst for our competitive delta,
+   but our leg cost falls with it). "Optimistic" = launch stays expensive
+   (fat margins, but our leg stays expensive too). Delivered-cost values are the
+   Rev A REFERENCE (2.5 km/s) ladder $6,196/$2,260/$979 incl. insurance, minus the
+   separately-priced insurance load. NOTE: the reference is pricier per kg than the
+   3.5 km/s growth option ($3,919/$1,538/$658) because its ~5 km/s catch needs a
+   faster rocket leg — the growth option is the cheaper, escape-capable upgrade. */
+const PRESETS = {
+  conservative: { launchPriceNow: 3245, launchFloor: 200, yearsToFloor: 7, skyhookCost: 859, insuranceLoad: 120, insurancePriced: true },   // launch crashes — reference optimistic-cost column ($979 − ins)
+  baseline: { launchPriceNow: 3245, launchFloor: 1000, yearsToFloor: 9, skyhookCost: 2080, insuranceLoad: 180, insurancePriced: true },     // Starship priced to market — reference baseline ($2,260 − ins)
+  optimistic: { launchPriceNow: 3245, launchFloor: 3000, yearsToFloor: 13, skyhookCost: 6016, insuranceLoad: 180, insurancePriced: true },  // launch sticky — reference conservative ($6,196 − ins)
+};
+
+function SkyhookSim() {
+  const [s, setS] = useState({
+    launchPriceNow: 3245, launchFloor: 1000, yearsToFloor: 9,
+    skyhookCost: 2080, insurancePriced: true, insuranceLoad: 180,
+    geoMult: 3.2, cislunarMult: 7,
+    throughput: 1500, captureShare: 0.5, customerDiscount: 0.3,
+    segLEO: true, segGEO: true, segCis: true, segSvc: false,
+    posture: "us", conjunctionProb: 0.15, phase2Base: 40,
+  });
+  const set = (k) => (v) => setS((p) => ({ ...p, [k]: v }));
+  const applyPreset = (name) => setS((p) => ({ ...p, ...PRESETS[name] }));
+  const r = useMemo(() => compute(s), [s]);
+
+  const maxSegRev = Math.max(1, ...r.segOut.map((x) => x.rev));
+
+  return (
+    <div style={{ background: C.paper, color: C.ink, minHeight: "100%", padding: "20px 16px 40px",
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+        .sk-range { -webkit-appearance:none; appearance:none; width:100%; height:4px; border-radius:4px;
+          background:${C.hair}; outline:none; }
+        .sk-range::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:22px; height:22px;
+          border-radius:50%; background:${C.teal}; border:3px solid ${C.panel}; cursor:pointer;
+          box-shadow:0 1px 3px rgba(0,0,0,.3); }
+        .sk-range::-moz-range-thumb { width:22px; height:22px; border-radius:50%; background:${C.teal};
+          border:3px solid ${C.panel}; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+        .sk-grid { display:grid; gap:12px; }
+        @media(min-width:760px){ .sk-cols{ grid-template-columns:1fr 1fr; } .sk-kpi{ grid-template-columns:repeat(3,1fr);} }
+        @media(max-width:759px){ .sk-cols{ grid-template-columns:1fr; } .sk-kpi{ grid-template-columns:1fr 1fr;} }
+      `}</style>
+
+      <div style={{ maxWidth: 1080, margin: "0 auto" }}>
+        {/* Masthead */}
+        <div style={{ borderBottom: `2px solid ${C.ink}`, paddingBottom: 12, marginBottom: 18 }}>
+          <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: C.rust, letterSpacing: ".12em", textTransform: "uppercase" }}>
+            Momentum Ledger · Internal Strategy · Canon: Rev A reference 2.5 km/s · updated 25 Aug 2026
+          </div>
+          <h1 style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 30, fontWeight: 700, margin: "6px 0 4px", lineHeight: 1.05 }}>
+            Skyhook Economic & Political Simulator
+          </h1>
+          <p style={{ fontSize: 13.5, color: C.inkSoft, margin: 0, maxWidth: 720 }}>
+            Drag the levers. The thesis is visual: your LEO advantage is the <em>rust band</em>, and it
+            closes as launch costs fall — while high-energy Δv bands persist. Presets pair each launch
+            floor with the <strong>correlated</strong> Rev A reference skyhook cost (the rocket leg tracks the
+            launch market). Build the base case on the <strong>conservative</strong> preset, where
+            launch crashes hardest.
+          </p>
+        </div>
+
+        {/* Preset ladder */}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 18, alignItems: "center" }}>
+          <span style={{ fontSize: 11.5, color: C.inkSoft, fontFamily: "'IBM Plex Mono', monospace", textTransform: "uppercase", letterSpacing: ".05em" }}>Launch-cost ladder:</span>
+          {[["conservative", "Conservative", C.rust], ["baseline", "Baseline", C.ink], ["optimistic", "Optimistic", C.teal]].map(([id, lbl, col]) => (
+            <button key={id} onClick={() => applyPreset(id)} style={{
+              fontSize: 12.5, fontWeight: 600, color: col, background: C.panel,
+              border: `1px solid ${col}`, borderRadius: 20, padding: "5px 14px", cursor: "pointer",
+            }}>{lbl}</button>
+          ))}
+          <span style={{ fontSize: 11, color: C.inkSoft }}>(for the skyhook, “conservative” = launch costs fall fastest)</span>
+        </div>
+
+        {/* Signature chart */}
+        <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 10, padding: "16px 12px 10px", marginBottom: 14 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, padding: "0 6px 8px" }}>
+            <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 15, fontWeight: 600 }}>
+              The closing window — LEO $/kg vs skyhook cost
+            </div>
+            <div style={{ display: "flex", gap: 14, fontSize: 11.5, alignItems: "center", flexWrap: "wrap" }}>
+              <Legend c={C.rust} t="Launch advantage (delta)" />
+              <Legend c={C.teal} t="Skyhook delivered cost" />
+              <Tag kind="Likely" />
+            </div>
+          </div>
+          <ResponsiveContainer width="100%" height={290}>
+            <AreaChart data={r.data} margin={{ top: 6, right: 10, left: 4, bottom: 4 }}>
+              <defs>
+                <linearGradient id="gT" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={C.teal} stopOpacity={0.9} />
+                  <stop offset="100%" stopColor={C.teal} stopOpacity={0.55} />
+                </linearGradient>
+                <linearGradient id="gR" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={C.rust} stopOpacity={0.5} />
+                  <stop offset="100%" stopColor={C.rust} stopOpacity={0.18} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid stroke={C.hair} strokeDasharray="2 4" vertical={false} />
+              <XAxis dataKey="year" tick={{ fontSize: 11, fill: C.inkSoft, fontFamily: "'IBM Plex Mono', monospace" }}
+                interval={1} tickLine={false} axisLine={{ stroke: C.hair }} />
+              <YAxis tick={{ fontSize: 11, fill: C.inkSoft, fontFamily: "'IBM Plex Mono', monospace" }}
+                tickFormatter={(v) => `$${v >= 1000 ? (v / 1000).toFixed(1) + "k" : v}`}
+                tickLine={false} axisLine={{ stroke: C.hair }} width={46} />
+              <Tooltip content={<ChartTip />} />
+              <Area type="monotone" dataKey="sky" stackId="a" stroke={C.tealDeep} strokeWidth={1.5} fill="url(#gT)" name="Skyhook cost" />
+              <Area type="monotone" dataKey="delta" stackId="a" stroke={C.rust} strokeWidth={1.5} fill="url(#gR)" name="LEO advantage" />
+              {r.breakEvenYear && (
+                <ReferenceLine x={r.breakEvenYear} stroke={C.rust} strokeDasharray="4 3"
+                  label={{ value: `LEO break-even ${r.breakEvenYear}`, position: "top", fill: C.rust, fontSize: 10.5, fontFamily: "'IBM Plex Mono', monospace" }} />
+              )}
+              <ReferenceLine x={r.maturityYear} stroke={C.ink} strokeDasharray="1 3"
+                label={{ value: "maturity / floor", position: "insideTopRight", fill: C.inkSoft, fontSize: 10, fontFamily: "'IBM Plex Mono', monospace" }} />
+            </AreaChart>
+          </ResponsiveContainer>
+          <div style={{ fontSize: 11, color: C.inkSoft, padding: "2px 6px 0" }}>
+            Top edge of the rust band = launch retail price/kg to LEO. Teal floor ≈ flat skyhook cost
+            (the momentum ledger: Δv repaid by electrodynamic reboost). Where the rust band closes, the LEO business dies.
+          </div>
+        </div>
+
+        {/* Verdict strip */}
+        <div style={{ background: C.ink, color: C.paper, borderRadius: 10, padding: "14px 16px", marginBottom: 16 }}>
+          <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 10.5, color: C.amber, letterSpacing: ".08em", textTransform: "uppercase", marginBottom: 5 }}>Read of current settings</div>
+          <div style={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35, marginBottom: 6 }}>{r.verdict}</div>
+          <div style={{ fontSize: 13, color: "#C7C9C0" }}>{r.polRead} {s.posture === "us" && <span style={{ color: C.amber }}>US-anchor posture forfeits ~{Math.round((1 - r.addressable) * 100)}% of the market (non-allied bloc).</span>}</div>
+        </div>
+
+        {/* KPIs */}
+        <div className="sk-grid sk-kpi" style={{ marginBottom: 20 }}>
+          <Kpi label="Annual revenue (maturity)" value={fmtMoney(r.revenue)} tag="Speculative" sub={`gross receipts · vs floor pricing`} />
+          <Kpi label="Annual gross margin" value={fmtMoney(r.margin)} tag="Speculative" sub={`after ${fmtKg(r.skyDelivered)} delivered cost`} />
+          <Kpi label="Share of global launch mkt" value={`${(r.shareOfMarket * 100).toFixed(1)}%`} tag="Speculative" sub={`of ~$70B early-2030s TAM`} bar={r.shareOfMarket * 100} barColor={C.teal} />
+          <Kpi label="LEO break-even year" value={r.breakEvenYear || ">2040"} tag="Likely" sub={r.breakEvenYear ? "LEO leg underwater after this" : "LEO holds across window"} />
+          <Kpi label="Political viability" value={`${Math.round(r.pol)}`} tag="Speculative" sub="heuristic composite /100" bar={r.pol} barColor={r.pol >= 70 ? C.good : r.pol >= 45 ? C.amber : C.rust} />
+          <Kpi label="Phase-2 financing odds" value={`${Math.round(r.p2)}%`} tag="Speculative" sub="the valley of death" bar={r.p2} barColor={r.p2 >= 60 ? C.good : r.p2 >= 35 ? C.amber : C.rust} />
+        </div>
+
+        {/* Segment revenue bars */}
+        <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 10, padding: "14px 16px", marginBottom: 22 }}>
+          <div style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 14, fontWeight: 600, marginBottom: 10 }}>
+            Where the money is — revenue by segment at maturity
+          </div>
+          {r.segOut.length === 0 && <div style={{ fontSize: 13, color: C.inkSoft }}>No segments active. Toggle at least one below.</div>}
+          {r.segOut.map((x) => (
+            <div key={x.id} style={{ marginBottom: 11 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginBottom: 3 }}>
+                <span style={{ fontWeight: 600 }}>{x.label} <span style={{ color: C.inkSoft, fontWeight: 400 }}>· {fmtKg(x.charged)} charged</span></span>
+                <span style={{ fontFamily: "'IBM Plex Mono', monospace", color: x.viable ? C.tealDeep : C.rust }}>
+                  {x.viable ? fmtMoney(x.rev) : "underwater"}
+                </span>
+              </div>
+              <div style={{ height: 18, background: C.paper, border: `1px solid ${C.hair}`, borderRadius: 4, overflow: "hidden" }}>
+                <div style={{
+                  width: `${x.viable ? (x.rev / maxSegRev) * 100 : 100}%`, height: "100%",
+                  background: x.viable ? C.teal : "transparent",
+                  border: x.viable ? "none" : `1px dashed ${C.rust}`,
+                  borderRadius: 3, transition: "width .2s",
+                }} />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* CONTROLS */}
+        <div className="sk-grid sk-cols">
+          {/* Launch market */}
+          <Panel title="Launch market" accent={C.rust} note="Your competition. Falling prices erode your LEO delta.">
+            <Slider label="LEO launch price today" value={s.launchPriceNow} min={300} max={6000} step={50}
+              onChange={set("launchPriceNow")} fmt={fmtKg} hint="Canon Aug 2026: Falcon 9 dedicated ≈ $3,245/kg · rideshare ≈ $7,000/kg (rose Feb 2026)" />
+            <Slider label="Launch-price floor (asymptote)" value={s.launchFloor} min={80} max={3500} step={10}
+              onChange={set("launchFloor")} fmt={fmtKg} hint="Starship aspiration ≈ $100/kg · realistic commercial $500–1,000/kg · F9 internal ≈ $629/kg (low-confidence est.). You compete against THIS at maturity." />
+            <Slider label="Years to reach floor" value={s.yearsToFloor} min={3} max={18} step={1}
+              onChange={set("yearsToFloor")} fmt={(v) => `${v} yr (≈${START_YEAR + v})`} />
+          </Panel>
+
+          {/* Skyhook economics */}
+          <Panel title="Skyhook design & economics" accent={C.teal} note="The hook's cost is ~flat across destinations — that's the whole edge. It is also CORRELATED with the launch market via the rocket leg (RB-001 §3).">
+            <Slider label="Skyhook delivered cost (ex-insurance)" value={s.skyhookCost} min={300} max={7000} step={10}
+              onChange={set("skyhookCost")} fmt={fmtKg} hint="Rev A reference (2.5 km/s) ladder incl. insurance: $979 / $2,260 / $6,196 (opt / base / cons). The 3.5 km/s growth option is cheaper — $658 / $1,538 / $3,919. Rocket leg to the lower tip is 60–85% of it." />
+            <Slider label="GTO/GEO price multiple" value={s.geoMult} min={1.5} max={6} step={0.1}
+              onChange={set("geoMult")} fmt={(v) => `${v.toFixed(1)}×`} hint="GEO carries ~1.5–5× the LEO $/kg. Higher = bigger high-energy delta." />
+            <Slider label="Cislunar price multiple" value={s.cislunarMult} min={3} max={12} step={0.5}
+              onChange={set("cislunarMult")} fmt={(v) => `${v.toFixed(1)}×`} />
+          </Panel>
+
+          {/* Scale & capture */}
+          <Panel title="Scale & capture" accent={C.ink} note="Full-constellation throughput. 2024 global deployed mass ≈ 2,172 t; 2025 higher (SpaceX ~83% of upmass).">
+            <Slider label="Throughput at maturity" value={s.throughput} min={50} max={6000} step={50}
+              onChange={set("throughput")} fmt={(v) => `${v.toLocaleString()} t/yr`} />
+            <Slider label="Capture share of addressable" value={s.captureShare} min={0.05} max={1} step={0.05}
+              onChange={set("captureShare")} fmt={(v) => `${Math.round(v * 100)}%`} />
+            <Slider label="Discount vs incumbent price" value={s.customerDiscount} min={0.1} max={0.6} step={0.05}
+              onChange={set("customerDiscount")} fmt={(v) => `${Math.round(v * 100)}% off`} hint="How far below the rocket price you price to win the customer." />
+            <div style={{ borderTop: `1px solid ${C.hair}`, margin: "4px 0 12px" }} />
+            <div style={{ fontSize: 12, fontWeight: 600, color: C.inkSoft, marginBottom: 8, textTransform: "uppercase", letterSpacing: ".05em" }}>Revenue segments</div>
+            <Toggle label="LEO deployment" on={s.segLEO} onChange={set("segLEO")} accent={C.rust} />
+            <Toggle label="GTO / GEO Δv substitution" on={s.segGEO} onChange={set("segGEO")} accent={C.teal} />
+            <Toggle label="Cislunar injection" on={s.segCis} onChange={set("segCis")} accent={C.teal} />
+            <Toggle label="Debris removal / servicing" on={s.segSvc} onChange={set("segSvc")} accent={C.amber} />
+          </Panel>
+
+          {/* Politics & risk */}
+          <Panel title="Politics & risk" accent={C.amber} note="The hard part. A kinetic store in a shared commons is a counterforce weapon by physics.">
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Strategic posture</div>
+            <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+              {[["us", "US-anchor (ITAR)"], ["open", "International-open"]].map(([id, lbl]) => (
+                <button key={id} onClick={() => set("posture")(id)} style={{
+                  flex: 1, fontSize: 12.5, fontWeight: 600, padding: "9px 6px", borderRadius: 6, cursor: "pointer",
+                  color: s.posture === id ? C.panel : C.ink,
+                  background: s.posture === id ? C.ink : "transparent",
+                  border: `1px solid ${s.posture === id ? C.ink : C.hair}`,
+                }}>{lbl}</button>
+              ))}
+            </div>
+            <div style={{ fontSize: 11.5, color: C.inkSoft, marginBottom: 14, marginTop: -6 }}>
+              {s.posture === "us"
+                ? "Defense anchor + clear launching-state liability home. Forfeits the non-allied market & narrows the capital pool."
+                : "Full market & deeper capital — but dual-use friction, diffuse treaty liability, and no single liability home."}
+            </div>
+            <Toggle label="Price in liability insurance & conjunction reserve" on={s.insurancePriced} onChange={set("insurancePriced")} accent={C.teal} />
+            <div style={{ fontSize: 11.5, color: C.inkSoft, margin: "-2px 0 14px" }}>
+              OST Art. VII / Liability Convention: launching state is strict-liable for ground damage, fault-liable in orbit. A multi-km swept volume is a fault magnet.
+            </div>
+            {s.insurancePriced && (
+              <Slider label="Insurance / reserve load" value={s.insuranceLoad} min={0} max={400} step={10}
+                onChange={set("insuranceLoad")} fmt={fmtKg} />
+            )}
+            <Slider label="Expected conjunction incidents / yr" value={s.conjunctionProb} min={0} max={1} step={0.05}
+              onChange={set("conjunctionProb")} fmt={(v) => v.toFixed(2)} hint="Each near-miss is an international incident. Tanks political viability fast." />
+            <Slider label="Baseline Phase-2 capital appetite" value={s.phase2Base} min={0} max={100} step={5}
+              onChange={set("phase2Base")} fmt={(v) => `${v}/100`} hint="Before economics & posture adjust it." />
+          </Panel>
+        </div>
+
+        {/* Methodology footer */}
+        <div style={{ marginTop: 24, paddingTop: 14, borderTop: `1px solid ${C.hair}`, fontSize: 11.5, color: C.inkSoft, lineHeight: 1.6 }}>
+          <div style={{ display: "flex", gap: 10, marginBottom: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <Tag kind="Certain" /><span>physics & treaty text</span>
+            <Tag kind="Likely" /><span>launch-cost trajectory, market size</span>
+            <Tag kind="Speculative" /><span>revenue, share, political & financing composites</span>
+          </div>
+          <strong>How it's wired:</strong> at maturity the model competes the skyhook against the launch <em>floor</em> (Rule 4 conservatism).
+          Per-segment revenue = throughput × price charged × capture × posture-addressability, zeroed if your delivered cost exceeds the price you can charge.
+          Political & financing scores are transparent heuristics, not forecasts — change the weights in your head, not the takeaway.
+          <br /><br />
+          <strong>Anchors (canon, reconciled 22 Aug 2026 — RN-001/RB-001):</strong> Falcon 9 dedicated ≈ $3,245/kg LEO ($74M / 22.8 t, raised Feb 2026); rideshare ≈ $7,000/kg;
+          SpaceX internal ≈ $629/kg [low-confidence estimate]; Starship aspiration $100/kg, realistic commercial $500–1,000/kg (13 flights by Aug 2026, all suborbital-trajectory, no commercial pricing);
+          2030s floor ladder $200 / $1,000 / $3,000; Rev A reference (2.5 km/s) delivered cost $979 / $2,260 / $6,196 per kg (3.5 km/s growth option: $658 / $1,538 / $3,919);
+          global launch-services market ≈ $21–24B (2025–26) → ~$70B (early 2030s); US ≈ 65% of launch revenue; GEO ≈ 1.5–5× LEO $/kg.
+          The single most decision-relevant — and least controllable — input is the launch-cost floor. Everything downstream rides on it —
+          but note the rocket-leg correlation (RB-001 §3): our cost floor falls with the market's price floor, which trims the downside tail.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Panel({ title, accent, note, children }) {
+  return (
+    <div style={{ background: C.panel, border: `1px solid ${C.hair}`, borderRadius: 10, padding: "16px 16px 4px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+        <span style={{ width: 10, height: 10, borderRadius: 2, background: accent }} />
+        <h3 style={{ fontFamily: "'Space Grotesk', sans-serif", fontSize: 15, fontWeight: 700, margin: 0 }}>{title}</h3>
+      </div>
+      {note && <p style={{ fontSize: 11.5, color: C.inkSoft, margin: "0 0 14px", lineHeight: 1.4 }}>{note}</p>}
+      {children}
+    </div>
+  );
+}
+
+function Legend({ c, t }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: C.inkSoft }}>
+      <span style={{ width: 11, height: 11, borderRadius: 2, background: c }} />{t}
+    </span>
+  );
+}
+
+function ChartTip({ active, payload, label }) {
+  if (!active || !payload || !payload.length) return null;
+  const sky = payload.find((p) => p.dataKey === "sky")?.value ?? 0;
+  const delta = payload.find((p) => p.dataKey === "delta")?.value ?? 0;
+  const launch = sky + delta;
+  return (
+    <div style={{ background: C.ink, color: C.paper, borderRadius: 6, padding: "9px 11px", fontFamily: "'IBM Plex Mono', monospace", fontSize: 12 }}>
+      <div style={{ color: C.amber, marginBottom: 4 }}>{label}</div>
+      <div>Launch: ${launch.toLocaleString()}/kg</div>
+      <div style={{ color: "#9FD6D2" }}>Skyhook: ${sky.toLocaleString()}/kg</div>
+      <div style={{ color: "#E69B82" }}>Advantage: ${delta.toLocaleString()}/kg</div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<SkyhookSim/>);
+</script>
+</body></html>
