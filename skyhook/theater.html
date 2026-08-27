@@ -73,11 +73,12 @@
 </head>
 <body>
 <div id="hud">
-  <div class="brand"><span class="k">SKY<b>HOOK</b></span><span class="sub">Orbit Theater · Rev B</span></div>
+  <div class="brand"><span class="k">SKY<b>HOOK</b></span><span class="sub" id="modeSub">Orbit Theater · Rev A reference</span></div>
   <button id="catchBtn" onclick="doCatch()"><span class="g"></span>Catch</button>
   <button id="throwBtn" onclick="doThrow()"><span class="g"></span>Throw</button>
   <button id="pbtn" onclick="togglePause()"><span class="g"></span>Pause</button>
   <button id="resetBtn" onclick="resetScene()"><span class="g"></span>Reset</button>
+  <button id="modeBtn" onclick="toggleMode()">Mode: Rev A · 2.5 km/s</button>
   <span class="warp">warp <input type="range" id="warp" min="1" max="300" value="80"><span id="warpv" class="mono">80×</span></span>
   <span class="hint">drag to orbit · wheel to zoom</span>
 </div>
@@ -93,8 +94,10 @@
    for the shot, change the camera instead).
    ========================================================================== */
 const MU=398600, RE=6371;
-const ALT=610, L=320, VTIP=3.5;
-const R0=RE+ALT, VORB=Math.sqrt(MU/R0), OM=VTIP/L;   // rad/s spin
+const ALT=610, L=320;
+let VTIP=2.5;                                         // Rev A reference (2.5 km/s); 3.5 = Phase-3 growth option
+const R0=RE+ALT, VORB=Math.sqrt(MU/R0);
+let OM=VTIP/L;                                        // rad/s spin
 const ORB_OM=VORB/R0;                                 // rad/s orbit
 let warp=80, paused=false, simT=0;
 let orbA=0, spinA=0;
@@ -248,8 +251,18 @@ window.doThrow=function(){
 };
 window.togglePause=function(){paused=!paused;
   document.getElementById('pbtn').innerHTML=(paused?'<span class="g"></span>Play':'<span class="g"></span>Pause');};
+window.toggleMode=function(){
+  VTIP=(VTIP===2.5)?3.5:2.5; OM=VTIP/L;
+  const growth=(VTIP===3.5);
+  document.getElementById('modeBtn').textContent = growth?'Mode: Growth · 3.5 km/s':'Mode: Rev A · 2.5 km/s';
+  document.getElementById('modeSub').textContent = growth?'Orbit Theater · Phase-3 growth option':'Orbit Theater · Rev A reference';
+  resetScene();
+  msg(growth
+    ? 'Phase-3 growth option (3.5 km/s) · release clears <span class="g">escape</span> — direct to the Moon. The reference design is the lighter 2.5 km/s machine.'
+    : 'Rev A reference (2.5 km/s) · release is a <span class="g">high-energy ellipse</span>, below escape. Toggle to the 3.5 km/s growth option for the escape throw.');
+};
 window.resetScene=function(){orbA=0;spinA=0;simT=0;payload=null;attached=false;trail=[];trailGeo.setDrawRange(0,0);
-  payGlow.visible=false;flash.visible=false;msg('Rev B reference design · <span class="r">Catch</span> at the bottom of the swing, <span class="g">Throw</span> near the top.');};
+  payGlow.visible=false;flash.visible=false;msg(((VTIP===3.5?'Phase-3 growth option (3.5 km/s)':'Rev A reference (2.5 km/s)')+' · <span class="r">Catch</span> at the bottom of the swing, <span class="g">Throw</span> near the top.'));};
 
 /* ---- orient a tapered arm cylinder from hub outward along dir ---- */
 const UP=new THREE.Vector3(0,1,0), q=new THREE.Quaternion();
@@ -333,7 +346,7 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-msg('Rev B reference design · <span class="r">Catch</span> at the bottom of the swing, <span class="g">Throw</span> near the top.');
+msg(((VTIP===3.5?'Phase-3 growth option (3.5 km/s)':'Rev A reference (2.5 km/s)')+' · <span class="r">Catch</span> at the bottom of the swing, <span class="g">Throw</span> near the top.'));
 </script>
 </body>
 </html>
